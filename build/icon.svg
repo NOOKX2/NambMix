@@ -1,0 +1,35 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024">
+  <defs>
+    <linearGradient id="gold" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#f6dd92"/>
+      <stop offset="0.35" stop-color="#cf9b35"/>
+      <stop offset="0.75" stop-color="#8a5f18"/>
+      <stop offset="1" stop-color="#4e340c"/>
+    </linearGradient>
+    <radialGradient id="screen" cx="0.5" cy="0.3" r="0.8">
+      <stop offset="0" stop-color="#1d2a33"/>
+      <stop offset="1" stop-color="#05080a"/>
+    </radialGradient>
+    <radialGradient id="btn" cx="0.5" cy="0.35" r="0.65">
+      <stop offset="0" stop-color="#d4ff7a"/>
+      <stop offset="0.6" stop-color="#62b81c"/>
+      <stop offset="1" stop-color="#2c6a08"/>
+    </radialGradient>
+  </defs>
+  <rect x="64" y="64" width="896" height="896" rx="200" fill="url(#gold)"/>
+  <rect x="150" y="170" width="724" height="430" rx="60" fill="url(#screen)" stroke="#2a1c05" stroke-width="14"/>
+  <g>
+    <rect x="215" y="400" width="46" height="150" rx="8" fill="#ff6b6b"/>
+    <rect x="285" y="320" width="46" height="230" rx="8" fill="#ff9f43"/>
+    <rect x="355" y="260" width="46" height="290" rx="8" fill="#feca57"/>
+    <rect x="425" y="300" width="46" height="250" rx="8" fill="#c8e05a"/>
+    <rect x="495" y="230" width="46" height="320" rx="8" fill="#6fd6a8"/>
+    <rect x="565" y="290" width="46" height="260" rx="8" fill="#48dbfb"/>
+    <rect x="635" y="350" width="46" height="200" rx="8" fill="#54a0ff"/>
+    <rect x="705" y="410" width="46" height="140" rx="8" fill="#a17cf6"/>
+  </g>
+  <ellipse cx="512" cy="760" rx="210" ry="110" fill="#2b2b2b"/>
+  <ellipse cx="512" cy="752" rx="185" ry="92" fill="url(#btn)"/>
+  <path d="M512 690 v60" stroke="#173b02" stroke-width="22" stroke-linecap="round"/>
+  <path d="M470 712 a58 58 0 1 0 84 0" fill="none" stroke="#173b02" stroke-width="22" stroke-linecap="round"/>
+</svg>

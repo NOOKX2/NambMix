@@ -1,0 +1,76 @@
+{
+  "name": "nambmix",
+  "productName": "NambMix Audio Enhancer",
+  "version": "1.0.0",
+  "description": "Desktop audio enhancer with DFX-style effects and a Voicemeeter-style mixer strip",
+  "author": "thatchavit",
+  "license": "MIT",
+  "main": "src/main.js",
+  "scripts": {
+    "start": "electron .",
+    "icon": "electron scripts/make-icon.js",
+    "build:native": "sh scripts/build-native.sh",
+    "dist:mac": "sh scripts/build-native.sh && electron-builder --mac dmg --arm64 --x64",
+    "dist:win": "electron-builder --win nsis --x64",
+    "dist": "bun run dist:mac && bun run dist:win"
+  },
+  "build": {
+    "appId": "com.thatchavit.nambmix",
+    "productName": "NambMix Audio Enhancer",
+    "artifactName": "NambMix-${version}-${os}-${arch}.${ext}",
+    "directories": {
+      "output": "dist",
+      "buildResources": "build"
+    },
+    "afterPack": "scripts/adhoc-sign.js",
+    "files": [
+      "src/**/*",
+      "package.json"
+    ],
+    "mac": {
+      "category": "public.app-category.music",
+      "icon": "build/icon.png",
+      "identity": null,
+      "extraResources": [
+        {
+          "from": "build/native/nambmix-tap",
+          "to": "nambmix-tap"
+        }
+      ],
+      "extendInfo": {
+        "NSAudioCaptureUsageDescription": "NambMix ต้องดักเสียงทั้งเครื่อง (เช่น YouTube) เพื่อปรับแต่งเสียงก่อนส่งออกลำโพง",
+        "NSMicrophoneUsageDescription": "NambMix ต้องรับเสียงจากอุปกรณ์ขาเข้า (เช่น BlackHole) เพื่อปรับแต่งเสียงแล้วส่งออกลำโพง"
+      }
+    },
+    "dmg": {
+      "title": "NambMix Audio Enhancer"
+    },
+    "win": {
+      "icon": "build/icon.png",
+      "target": [
+        {
+          "target": "nsis",
+          "arch": [
+            "x64"
+          ]
+        }
+      ]
+    },
+    "nsis": {
+      "oneClick": false,
+      "perMachine": false,
+      "allowToChangeInstallationDirectory": true,
+      "createDesktopShortcut": true,
+      "createStartMenuShortcut": true,
+      "shortcutName": "NambMix Audio Enhancer"
+    }
+  },
+  "trustedDependencies": [
+    "electron",
+    "electron-builder"
+  ],
+  "devDependencies": {
+    "electron": "^45.8.2",
+    "electron-builder": "^26.18.0"
+  }
+}

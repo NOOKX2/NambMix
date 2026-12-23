@@ -1,0 +1,228 @@
+<!doctype html>
+<html lang="th">
+<head>
+  <meta charset="utf-8" />
+  <meta http-equiv="Content-Security-Policy"
+        content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; media-src 'self' blob: mediastream:;" />
+  <title>NambMix Audio Enhancer</title>
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+<div id="app">
+  <!-- ============ TOP BAR ============ -->
+  <header class="topbar">
+    <div class="top-row">
+      <div class="top-left">
+        <div class="brand"><span class="brand-ico">🔊</span><b>NambMix</b><span class="brand-sep">|</span></div>
+        <button class="tbtn vban" id="btnInput" title="เลือกแหล่งเสียงขาเข้า">INPUT</button>
+        <button class="tbtn menu" id="btnMenu">Menu <span>⌄</span></button>
+      </div>
+      <div class="top-buttons">
+        <button class="tbtn sq" id="btnHelp" title="วิธีตั้งค่า">?</button>
+        <button class="tbtn mini-btn" id="btnTopMini" title="สลับเป็นหน้าจอเล็ก (Mini Mode)">MINI</button>
+        <button class="tbtn sq" id="btnMin" title="ย่อหน้าต่าง">–</button>
+        <button class="tbtn sq" id="btnClose" title="ปิดโปรแกรม">✕</button>
+      </div>
+    </div>
+    <div class="hw-row">
+      <div class="hw-in">
+        <div class="hw-in-title">VIRTUAL INPUT</div>
+        <div class="hw-dev" id="inName">ยังไม่ได้เลือก</div>
+      </div>
+      <div class="hw-info">
+        <div class="hw-title">HARDWARE OUT <span id="rateInfo">48kHz | 256</span></div>
+        <div class="hw-dev" id="a1Name">-</div>
+        <div class="hw-dev" id="a2Name">-</div>
+      </div>
+      <div class="hw-buses">
+        <button class="bus-sel" id="selA1"><span>A1</span><i></i></button>
+        <button class="bus-sel" id="selA2"><span>A2</span><i></i></button>
+      </div>
+    </div>
+  </header>
+
+  <main class="body">
+    <!-- ============ LEFT CARD (EQUALIZER) ============ -->
+    <section class="card strip left">
+      <div class="card-head">
+        <span class="card-ico">⫶⫶⫶</span>
+        <span class="eq-label">EQUALIZER</span>
+        <button class="sw on" id="btnStripEq" title="เปิด/ปิด EQ"></button>
+      </div>
+      <div class="knobs">
+        <div class="knob" data-key="bass" data-title="Bass"></div>
+        <div class="knob" data-key="mid" data-title="Mid"></div>
+        <div class="knob" data-key="high" data-title="High"></div>
+      </div>
+      <div class="strip-grid">
+        <div class="col-a">
+          <div class="pad" id="balancePad">
+            <span class="pad-f">Front</span><span class="pad-r">Rear</span>
+            <span class="pad-l">L</span><span class="pad-rr">R</span>
+            <div class="pad-dot" id="padDot"></div>
+          </div>
+          <canvas class="led" id="inMeter" width="68" height="190"></canvas>
+        </div>
+        <div class="col-b">
+          <div class="gain-val" id="inGainVal">0.0<small>dB</small></div>
+          <button class="pill bus" id="sendA" title="ส่งเสียงไป A1">A</button>
+          <button class="pill bus" id="sendB" title="ส่งเสียงไป A2">B</button>
+          <button class="sqbtn wide" id="inMono" title="รวมเป็นโมโน">M.C</button>
+          <button class="sqbtn wide" id="swap" title="สลับซ้าย/ขวา">S</button>
+          <button class="sqbtn wide" id="inMute" title="ปิดเสียงขาเข้า">M</button>
+        </div>
+        <div class="col-c">
+          <div class="fader" data-key="inGain"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ============ CENTER CARD (AUDIO ENHANCER) ============ -->
+    <section class="card dfx-wrap">
+      <div class="dfx" id="dfx">
+        <div class="dfx-head">
+          <span class="wave-ico">∿</span>
+          <span class="dfx-title">Audio Enhancer</span>
+          <button class="chev" id="btnMini" title="ย่อเป็นหน้าจอเล็ก (Mini Mode)">⌃</button>
+          <button class="dash hidden" id="btnDfxMin">–</button>
+        </div>
+        <div class="screen">
+          <canvas id="spectrum" width="540" height="220"></canvas>
+          <div class="screen-foot"><span>40Hz</span><span>FREQUENCY BANDS</span><span>14kHz</span></div>
+        </div>
+
+        <div class="panel">
+          <div class="fx-rows">
+            <div class="fx-row" data-key="fidelity" data-label="FIDELITY"></div>
+            <div class="fx-row" data-key="ambience" data-label="AMBIENCE"></div>
+            <div class="fx-row" data-key="surround" data-label="3D SURROUND"></div>
+            <div class="fx-row" data-key="dynBoost" data-label="DYNAMIC BOOST"></div>
+            <div class="fx-row" data-key="hyperBass" data-label="HYPERBASS"></div>
+          </div>
+          <div class="lcd hidden" id="lcd"></div>
+          <div class="fx-side">
+            <button class="sidebtn" id="btnEq"><span class="ico">⫶⫶⫶</span>EQUALIZER</button>
+            <button class="sidebtn" id="btnSpeech"><span class="ico">👤</span>SPEECH</button>
+            <button class="sidebtn" id="btnSpeakers"><span class="ico">◧</span>SPEAKERS</button>
+            <button class="sidebtn" id="btnHeadphones"><span class="ico">🎧</span>HEADPHONES</button>
+          </div>
+        </div>
+
+        <div class="dfx-foot">
+          <div class="logo">NM</div>
+          <button class="footbtn" id="btnPresets">PRESETS ▾<small id="presetName">Default</small></button>
+          <div class="power-slot">
+            <button class="power" id="btnPower" title="เปิด/ปิดเอฟเฟกต์"><span>⏻</span>POWER</button>
+          </div>
+          <button class="footbtn" id="btnDfxMenu">MENU ☰</button>
+          <button class="footbtn" id="btnSkins">SKINS<small>🎨</small></button>
+        </div>
+      </div>
+    </section>
+
+    <!-- ============ RIGHT CARD (OUTPUTS) ============ -->
+    <section class="card strip right">
+      <div class="out-display">
+        <canvas id="outMeter" width="236" height="120"></canvas>
+      </div>
+      <div class="out-cols">
+        <div class="out-col">
+          <div class="gain-val" id="aGainVal">0.0<small>dB</small></div>
+          <div class="out-body">
+            <div class="out-btns">
+              <button class="sqbtn tall" id="aMono" title="รวมเป็นโมโน">MIX<small>down</small></button>
+              <button class="sqbtn tall" id="limiterA" title="Limiter กันเสียงแตก">Comp<small>osite</small></button>
+              <button class="sqbtn small-pill" id="sendA2" title="เปิด/ปิด bus A">A1</button>
+              <button class="sqbtn" id="aMute" title="ปิดเสียง A1">M</button>
+            </div>
+            <div class="fader" data-key="aGain"></div>
+          </div>
+        </div>
+        <div class="out-col">
+          <div class="gain-val" id="bGainVal">0.0<small>dB</small></div>
+          <div class="out-body">
+            <div class="fader" data-key="bGain"></div>
+            <div class="out-btns">
+              <button class="sqbtn tall" id="bMono" title="รวมเป็นโมโน">MIX<small>down</small></button>
+              <button class="sqbtn tall" id="limiterB" title="Limiter กันเสียงแตก">Comp<small>osite</small></button>
+              <button class="sqbtn small-pill" id="sendB2" title="เปิด/ปิด bus B">A2</button>
+              <button class="sqbtn" id="bMute" title="ปิดเสียง A2">M</button>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="status">
+    <span class="dot" id="statusDot"></span><span id="statusText">กำลังเริ่ม...</span>
+    <span class="spacer"></span>
+    <span id="fileCtl" class="file-ctl hidden">
+      <button id="filePlay">❚❚</button><span id="fileName"></span>
+    </span>
+  </footer>
+</div>
+
+<!-- ============ MINI MODE ============ -->
+<div id="miniApp" class="hidden">
+  <div class="mini-dfx">
+    <div class="mini-top">
+      <div class="mini-col">
+        <button class="mini-round" id="miniMin" title="ย่อหน้าต่าง">–</button>
+        <button class="mini-round" id="miniExpand" title="ขยายเป็นหน้าจอเต็ม">⌃</button>
+      </div>
+      <div class="mini-screen">
+        <canvas id="miniSpectrum" width="380" height="120"></canvas>
+        <div class="mini-off hidden" id="miniOffLabel"><b>NambMix</b> IS OFF</div>
+      </div>
+      <div class="mini-col">
+        <button class="mini-round" id="miniMenu" title="เมนู">⊞</button>
+        <button class="mini-round" id="miniMute" title="ปิดเสียงทั้งหมด (Mute)">🔇</button>
+      </div>
+    </div>
+    <div class="mini-bar">
+      <button class="mbar-btn" id="miniA1" title="เลือกอุปกรณ์ A1">A1<i class="tri"></i></button>
+      <button class="mbar-btn" id="miniA2" title="เลือกอุปกรณ์ A2">A2<i class="tri"></i></button>
+      <button class="mbar-btn p-btn" id="miniPresets" title="Presets">P</button>
+      <button class="mbar-btn" id="miniMusic" title="โหมดเพลง (Music)">♪</button>
+      <button class="mbar-btn" id="miniEq" title="10-Band Equalizer">♫</button>
+      <button class="mbar-btn td-btn" id="mini3D" title="3D Surround"><span>☼</span>3D</button>
+      <button class="mbar-btn" id="miniSpeakers" title="Speakers">◧</button>
+      <button class="mbar-btn" id="miniHeadphones" title="Headphones">🎧</button>
+    </div>
+    <button class="mini-power" id="miniPower" title="เปิด/ปิดเอฟเฟกต์">⏻</button>
+  </div>
+</div>
+
+<!-- Popup menu -->
+<div class="popup-backdrop hidden" id="popupBackdrop"></div>
+<div class="popup hidden" id="popup"></div>
+
+<!-- Equalizer modal -->
+<div class="modal hidden" id="eqModal">
+  <div class="modal-box eq-box">
+    <div class="modal-head">
+      <span>10-BAND EQUALIZER</span>
+      <label class="eq-on"><input type="checkbox" id="eqOn" /> เปิดใช้</label>
+      <button class="mclose" data-close>✕</button>
+    </div>
+    <div class="eq-bands" id="eqBands"></div>
+    <div class="modal-foot">
+      <button class="mbtn" id="eqReset">Reset (Flat)</button>
+      <span class="hint">ช่วงปรับ ±12 dB · ดับเบิลคลิกที่แถบเพื่อรีเซ็ต</span>
+    </div>
+  </div>
+</div>
+
+<!-- Help modal -->
+<div class="modal hidden" id="helpModal">
+  <div class="modal-box help-box">
+    <div class="modal-head"><span>วิธีตั้งค่าให้ปรับเสียงทั้งเครื่อง</span><button class="mclose" data-close>✕</button></div>
+    <div class="help-body" id="helpBody"></div>
+  </div>
+</div>
+
+<input type="file" id="fileInput" accept="audio/*" hidden />
+<script type="module" src="app.js"></script>
+</body>
+</html>
