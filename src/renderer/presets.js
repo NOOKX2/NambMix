@@ -39,6 +39,7 @@ export const DEFAULTS = {
   outA: '',
   outB: '',
   skin: 'cyber',
+  bgSkin: 'cyber',
   presetName: 'Default',
 };
 
@@ -55,9 +56,25 @@ export const PRESETS = [
 ];
 
 export const SKINS = {
-  cyber: { title: 'Cyber Blue (Default)', colors: ['#29c5ff', '#0088ff', '#0c2342', '#071426'] },
-  purple: { title: 'Neon Violet', colors: ['#c084fc', '#7c3aed', '#1d1338', '#0e091f'] },
-  emerald: { title: 'Emerald Glow', colors: ['#34d399', '#059669', '#0b2922', '#061713'] },
-  gold: { title: 'Classic Gold', colors: ['#f4d98c', '#c9962f', '#3b2b10', '#1f1607'] },
-  ruby: { title: 'Ruby Red', colors: ['#fb7185', '#e11d48', '#330d16', '#1a060b'] },
+  cyber: { title: 'Cyber Blue (Default)', colors: ['#29c5ff', '#0088ff'] },
+  purple: { title: 'Neon Violet', colors: ['#c084fc', '#7c3aed'] },
+  emerald: { title: 'Emerald Glow', colors: ['#34d399', '#059669'] },
+  gold: { title: 'Classic Gold', colors: ['#f4d98c', '#c9962f'] },
+  ruby: { title: 'Ruby Red', colors: ['#fb7185', '#e11d48'] },
+};
+
+export const RGB_MODES = {
+  rgb_rainbow: { title: 'RGB Rainbow (ไล่สีรุ้ง)' },
+  rgb_breath: { title: 'RGB Breathing (ไฟหายใจ)' },
+  rgb_party: { title: 'RGB Party (สลับสีเป็นจังหวะ)' },
+  rgb_music: { title: 'RGB Music (เต้นตามเสียงเพลง)' },
+};
+
+export const BG_SKINS = {
+  cyber: { title: 'Navy Blue (Default)', colors: ['#0c2342', '#071426', '#29c5ff'] },
+  midnight: { title: 'Midnight Black', colors: ['#161b24', '#090c10', '#8fa3bf'] },
+  purple: { title: 'Deep Violet', colors: ['#1d1338', '#0e091f', '#c084fc'] },
+  emerald: { title: 'Deep Emerald', colors: ['#0b2922', '#061713', '#34d399'] },
+  gold: { title: 'Warm Gold', colors: ['#3b2b10', '#1f1607', '#f4d98c'] },
+  ruby: { title: 'Deep Ruby', colors: ['#330d16', '#1a060b', '#fb7185'] },
 };

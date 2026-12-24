@@ -1,5 +1,5 @@
 import { AudioEngine, EQ_FREQS } from './audio.js';
-import { DEFAULTS, PRESETS, SKINS } from './presets.js';
+import { DEFAULTS, PRESETS, SKINS, RGB_MODES, BG_SKINS } from './presets.js';
 
 const $ = (sel) => document.querySelector(sel);
 const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
@@ -22,6 +22,7 @@ function loadSettings() {
   try {
     const saved = JSON.parse(localStorage.getItem(STORE_KEY) || '{}');
     const merged = { ...DEFAULTS, ...saved };
+    if (!SKINS[merged.skin] && !RGB_MODES[merged.skin]) merged.skin = 'cyber';
     if (!saved.skinV3) {
       merged.skin = 'cyber';
       merged.skinV3 = true;
@@ -510,10 +511,58 @@ function applyPreset(p) {
   });
 }
 
-function applySkin() {
-  const c = (SKINS[s.skin] || SKINS.cyber).colors;
+const isRgbSkin = () => Boolean(RGB_MODES[s.skin]);
+
+function updateRgb(now = performance.now()) {
+  if (!isRgbSkin()) return;
   const root = document.documentElement.style;
-  c.forEach((col, i) => root.setProperty(`--b${i + 1}`, col));
+  let h = (now * 0.055) % 360;
+  let l1 = 64;
+  let l2 = 50;
+
+  if (s.skin === 'rgb_breath') {
+    h = (now * 0.03) % 360;
+    const wave = 0.5 + 0.5 * Math.sin(now * 0.004);
+    l1 = 26 + wave * 44;
+    l2 = 16 + wave * 36;
+  } else if (s.skin === 'rgb_party') {
+    const palette = [195, 285, 335, 145, 45, 10];
+    const idx = Math.floor(now / 320) % palette.length;
+    h = palette[idx];
+    const flash = (now % 320) < 160 ? 1 : 0.72;
+    l1 = 66 * flash;
+    l2 = 52 * flash;
+  } else if (s.skin === 'rgb_music') {
+    const energy = clamp(Math.max(meter.inL, meter.inR, meter.aL, meter.aR), 0, 1);
+    h = ((now * 0.06) + energy * 150) % 360;
+    l1 = 30 + energy * 42;
+    l2 = 20 + energy * 34;
+  }
+
+  const c = (off, l) => `hsl(${((h + off) % 360).toFixed(1)}, 95%, ${l.toFixed(1)}%)`;
+  root.setProperty('--b1', c(0, l1));
+  root.setProperty('--b2', c(36, l2));
+  root.setProperty('--rgb2', c(90, l1));
+  root.setProperty('--rgb2b', c(126, l2));
+  root.setProperty('--rgb3', c(180, l1));
+  root.setProperty('--rgb3b', c(216, l2));
+  root.setProperty('--rgb4', c(270, l1));
+  root.setProperty('--rgb4b', c(306, l2));
+}
+
+function applySkin() {
+  const accent = (SKINS[s.skin] || SKINS.cyber).colors;
+  const bg = (BG_SKINS[s.bgSkin] || BG_SKINS.cyber).colors;
+  const root = document.documentElement.style;
+  document.body.classList.toggle('rgb-multi', isRgbSkin());
+  if (!isRgbSkin()) {
+    root.setProperty('--b1', accent[0]);
+    root.setProperty('--b2', accent[1]);
+  }
+  root.setProperty('--b3', bg[0]);
+  root.setProperty('--b4', bg[1]);
+  root.setProperty('--b5', bg[2]);
+  if (isRgbSkin()) updateRgb();
 }
 
 function setMiniMode(mini) {
@@ -747,6 +796,7 @@ function tick() {
     }
   }
 
+  if (isRgbSkin()) updateRgb();
   if (isMini) {
     drawMiniSpectrum();
   } else {
@@ -830,7 +880,7 @@ function wire() {
   $('#miniMin').addEventListener('click', () => bridge.minimize());
 
   const menuBtns = [
-    'btnMenu', 'btnInput', 'selA1', 'selA2', 'btnPresets', 'btnDfxMenu', 'btnSkins',
+    'btnMenu', 'btnInput', 'selA1', 'selA2', 'btnPresets', 'btnDfxMenu', 'btnSkins', 'btnBgSkin',
     'miniA1', 'miniA2', 'miniPresets',
   ];
   menuBtns.forEach((id) => document.getElementById(id).setAttribute('data-menu', ''));
@@ -854,8 +904,16 @@ function wire() {
     showMenu(e.currentTarget, [{ header: 'Presets' }, ...PRESETS.map((p) => ({ label: p.name, checked: s.presetName === p.name, action: () => applyPreset(p) }))]);
   const openSkinsMenu = (e) =>
     showMenu(e.currentTarget, [
-      { header: 'Skins' },
+      { header: 'สีปุ่ม / แถบสไลด์' },
       ...Object.entries(SKINS).map(([id, sk]) => ({ label: sk.title, checked: s.skin === id, action: () => update({ skin: id }) })),
+      { separator: true },
+      { header: 'ไฟ RGB (กะพริบ / ไล่สี)' },
+      ...Object.entries(RGB_MODES).map(([id, m]) => ({ label: m.title, checked: s.skin === id, action: () => update({ skin: id }) })),
+    ]);
+  const openBgMenu = (e) =>
+    showMenu(e.currentTarget, [
+      { header: 'สีพื้นหลัง (Background)' },
+      ...Object.entries(BG_SKINS).map(([id, bg]) => ({ label: bg.title, checked: (s.bgSkin || 'cyber') === id, action: () => update({ bgSkin: id }) })),
     ]);
 
   $('#btnMenu').addEventListener('click', openMainMenu);
@@ -869,6 +927,7 @@ function wire() {
   $('#btnPresets').addEventListener('click', openPresetsMenu);
   $('#miniPresets').addEventListener('click', openPresetsMenu);
   $('#btnSkins').addEventListener('click', openSkinsMenu);
+  $('#btnBgSkin').addEventListener('click', openBgMenu);
 
   // Mini mode toggles
   const mPower = $('#miniPower');
