@@ -8,10 +8,12 @@
   "main": "src/main.js",
   "scripts": {
     "start": "electron .",
+    "dev": "electron .",
     "icon": "electron scripts/make-icon.js",
     "build:native": "sh scripts/build-native.sh",
+    "build:native:win": "sh scripts/build-native-win.sh",
     "dist:mac": "sh scripts/build-native.sh && electron-builder --mac dmg --arm64 --x64",
-    "dist:win": "electron-builder --win nsis --x64",
+    "dist:win": "sh scripts/build-native-win.sh && electron-builder --win nsis --x64",
     "dist": "bun run dist:mac && bun run dist:win"
   },
   "build": {
@@ -47,6 +49,12 @@
     },
     "win": {
       "icon": "build/icon.png",
+      "extraResources": [
+        {
+          "from": "build/native/nambmix-tap.exe",
+          "to": "nambmix-tap.exe"
+        }
+      ],
       "target": [
         {
           "target": "nsis",

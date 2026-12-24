@@ -2,6 +2,7 @@ import { AudioEngine, EQ_FREQS } from './audio.js';
 import { DEFAULTS, PRESETS, SKINS } from './presets.js';
 
 const $ = (sel) => document.querySelector(sel);
+const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
 const $$ = (sel) => [...document.querySelectorAll(sel)];
 const bridge = window.nambmix || { platform: 'web', minimize() {}, close() { window.close(); }, setMode() {}, openExternal(u) { window.open(u); } };
 const IS_MAC = bridge.platform === 'darwin';
@@ -325,7 +326,7 @@ function inputMenu() {
   const items = [
     { header: 'แหล่งเสียงขาเข้า' },
     {
-      label: tapAvailable ? 'เสียงทั้งเครื่องอัตโนมัติ (System Audio)' : 'เสียงทั้งเครื่องอัตโนมัติ (ใช้ได้บน macOS 14.2+)',
+      label: tapAvailable ? 'เสียงทั้งเครื่องอัตโนมัติ (System Audio)' : 'เสียงทั้งเครื่องอัตโนมัติ (ใช้ได้บน macOS 14.2+ / Windows 10–11)',
       checked: engine.inputMode === 'system',
       disabled: !tapAvailable,
       action: setSystemAudio,
@@ -428,33 +429,63 @@ function buildFxRows() {
 
 function buildEqModal() {
   const wrap = $('#eqBands');
-  const fmt = (f) => (f >= 1000 ? `${f / 1000}k` : `${f}`);
+  const fmt = (f, i) => {
+    if (i === 0) return `${f}Hz`;
+    if (i === EQ_FREQS.length - 1) return `${f / 1000}kHz`;
+    return f >= 1000 ? `${f / 1000}k` : `${f}`;
+  };
   EQ_FREQS.forEach((f, i) => {
     const band = document.createElement('div');
     band.className = 'eq-band';
-    band.innerHTML = `<div class="v"></div><input type="range" min="-12" max="12" step="0.5" /><div class="f">${fmt(f)}</div>`;
-    const range = band.querySelector('input');
-    const v = band.querySelector('.v');
-    range.addEventListener('input', () => {
+    band.innerHTML = `<div class="eq-slider" title="0.0 dB"><div class="eq-ticks"></div><div class="eq-groove"><div class="eq-fill"></div></div><div class="eq-thumb"></div></div><div class="f">${fmt(f, i)}</div>`;
+    const slider = band.querySelector('.eq-slider');
+    const fill = band.querySelector('.eq-fill');
+    const thumb = band.querySelector('.eq-thumb');
+
+    const setFromY = (clientY) => {
+      const r = slider.getBoundingClientRect();
+      const pad = 12;
+      const pct = clamp(1 - (clientY - (r.top + pad)) / (r.height - pad * 2), 0, 1);
+      const val = Math.round((-12 + pct * 24) * 2) / 2;
       const eq = [...s.eq];
-      eq[i] = Number(range.value);
+      eq[i] = val;
       update({ eq, eqOn: true });
+    };
+
+    slider.addEventListener('pointerdown', (e) => {
+      slider.setPointerCapture(e.pointerId);
+      setFromY(e.clientY);
+      const move = (ev) => setFromY(ev.clientY);
+      const up = () => {
+        slider.removeEventListener('pointermove', move);
+        slider.removeEventListener('pointerup', up);
+      };
+      slider.addEventListener('pointermove', move);
+      slider.addEventListener('pointerup', up);
     });
-    range.addEventListener('dblclick', () => {
+    slider.addEventListener('dblclick', () => {
       const eq = [...s.eq];
       eq[i] = 0;
       update({ eq });
     });
+
     updaters.push(() => {
-      if (Number(range.value) !== s.eq[i]) range.value = s.eq[i];
-      v.textContent = `${s.eq[i] > 0 ? '+' : ''}${s.eq[i].toFixed(1)}`;
+      const val = s.eq[i];
+      const pct = clamp((val + 12) / 24, 0, 1);
+      const h = Math.round(pct * 100);
+      fill.style.height = `${h}%`;
+      thumb.style.bottom = `calc(${pct * 100}% - 12px)`;
+      slider.title = `${val > 0 ? '+' : ''}${val.toFixed(1)} dB`;
     });
     wrap.appendChild(band);
   });
-  const on = $('#eqOn');
-  on.addEventListener('change', () => update({ eqOn: on.checked }));
+
+  const onBtn = $('#eqOnBtn');
+  const onText = $('#eqOnText');
+  onBtn.addEventListener('click', () => update({ eqOn: !s.eqOn }));
   updaters.push(() => {
-    on.checked = s.eqOn;
+    onBtn.classList.toggle('on', s.eqOn);
+    onText.textContent = s.eqOn ? 'ON' : 'OFF';
   });
   $('#eqReset').addEventListener('click', () => update({ eq: Array(10).fill(0) }));
 }
@@ -800,7 +831,7 @@ function wire() {
 
   const menuBtns = [
     'btnMenu', 'btnInput', 'selA1', 'selA2', 'btnPresets', 'btnDfxMenu', 'btnSkins',
-    'miniA1', 'miniA2', 'miniMenu', 'miniPresets',
+    'miniA1', 'miniA2', 'miniPresets',
   ];
   menuBtns.forEach((id) => document.getElementById(id).setAttribute('data-menu', ''));
   const openMainMenu = (e) => showMenu(e.currentTarget, mainMenu());
@@ -829,7 +860,7 @@ function wire() {
 
   $('#btnMenu').addEventListener('click', openMainMenu);
   $('#btnDfxMenu').addEventListener('click', openMainMenu);
-  $('#miniMenu').addEventListener('click', openMainMenu);
+  $('#miniMenu').addEventListener('click', () => setMiniMode(false));
   $('#btnInput').addEventListener('click', openInputMenu);
   $('#selA1').addEventListener('click', openA1Menu);
   $('#miniA1').addEventListener('click', openA1Menu);

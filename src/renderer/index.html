@@ -15,11 +15,18 @@
       <div class="top-left">
         <div class="brand"><span class="brand-ico">🔊</span><b>NambMix</b><span class="brand-sep">|</span></div>
         <button class="tbtn vban" id="btnInput" title="เลือกแหล่งเสียงขาเข้า">INPUT</button>
-        <button class="tbtn menu" id="btnMenu">Menu <span>⌄</span></button>
+        <button class="tbtn menu" id="btnMenu">Menu</button>
       </div>
       <div class="top-buttons">
         <button class="tbtn sq" id="btnHelp" title="วิธีตั้งค่า">?</button>
-        <button class="tbtn mini-btn" id="btnTopMini" title="สลับเป็นหน้าจอเล็ก (Mini Mode)">MINI</button>
+        <button class="tbtn mini-btn" id="btnTopMini" title="สลับเป็นหน้าจอเล็ก (Mini Mode)">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M4 14h6v6"/>
+            <path d="M20 10h-6V4"/>
+            <path d="M14 10l7-7"/>
+            <path d="M3 21l7-7"/>
+          </svg>
+        </button>
         <button class="tbtn sq" id="btnMin" title="ย่อหน้าต่าง">–</button>
         <button class="tbtn sq" id="btnClose" title="ปิดโปรแกรม">✕</button>
       </div>
@@ -29,14 +36,16 @@
         <div class="hw-in-title">VIRTUAL INPUT</div>
         <div class="hw-dev" id="inName">ยังไม่ได้เลือก</div>
       </div>
-      <div class="hw-info">
-        <div class="hw-title">HARDWARE OUT <span id="rateInfo">48kHz | 256</span></div>
-        <div class="hw-dev" id="a1Name">-</div>
-        <div class="hw-dev" id="a2Name">-</div>
-      </div>
-      <div class="hw-buses">
-        <button class="bus-sel" id="selA1"><span>A1</span><i></i></button>
-        <button class="bus-sel" id="selA2"><span>A2</span><i></i></button>
+      <div class="hw-out">
+        <div class="hw-info">
+          <div class="hw-title">HARDWARE OUT <span id="rateInfo">48kHz | 256</span></div>
+          <div class="hw-dev" id="a1Name">-</div>
+          <div class="hw-dev" id="a2Name">-</div>
+        </div>
+        <div class="hw-buses">
+          <button class="bus-sel" id="selA1"><span>A1</span><i></i></button>
+          <button class="bus-sel" id="selA2"><span>A2</span><i></i></button>
+        </div>
       </div>
     </div>
   </header>
@@ -176,7 +185,7 @@
         <div class="mini-off hidden" id="miniOffLabel"><b>NambMix</b> IS OFF</div>
       </div>
       <div class="mini-col">
-        <button class="mini-round" id="miniMenu" title="เมนู">⊞</button>
+        <button class="mini-round" id="miniMenu" title="ขยายเป็นหน้าจอปกติ">⊞</button>
         <button class="mini-round" id="miniMute" title="ปิดเสียงทั้งหมด (Mute)">🔇</button>
       </div>
     </div>
@@ -190,7 +199,12 @@
       <button class="mbar-btn" id="miniSpeakers" title="Speakers">◧</button>
       <button class="mbar-btn" id="miniHeadphones" title="Headphones">🎧</button>
     </div>
-    <button class="mini-power" id="miniPower" title="เปิด/ปิดเอฟเฟกต์">⏻</button>
+    <button class="mini-power" id="miniPower" title="เปิด/ปิดเอฟเฟกต์">
+      <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round">
+        <path d="M12 3v8"/>
+        <path d="M17.66 6.34a8 8 0 1 1-11.32 0"/>
+      </svg>
+    </button>
   </div>
 </div>
 
@@ -201,15 +215,20 @@
 <!-- Equalizer modal -->
 <div class="modal hidden" id="eqModal">
   <div class="modal-box eq-box">
-    <div class="modal-head">
-      <span>10-BAND EQUALIZER</span>
-      <label class="eq-on"><input type="checkbox" id="eqOn" /> เปิดใช้</label>
-      <button class="mclose" data-close>✕</button>
+    <div class="modal-head eq-head">
+      <span>NambMix Equalizer</span>
+      <button class="mclose eq-close" data-close>✕</button>
     </div>
     <div class="eq-bands" id="eqBands"></div>
-    <div class="modal-foot">
-      <button class="mbtn" id="eqReset">Reset (Flat)</button>
-      <span class="hint">ช่วงปรับ ±12 dB · ดับเบิลคลิกที่แถบเพื่อรีเซ็ต</span>
+    <div class="eq-foot">
+      <button class="eq-ctl" id="eqOnBtn" title="เปิด/ปิด Equalizer">
+        <span class="eq-switch"><i class="eq-knob"></i></span>
+        <span class="eq-lbl" id="eqOnText">ON</span>
+      </button>
+      <button class="eq-ctl" id="eqReset" title="รีเซ็ตทุกย่านความถี่เป็น 0 dB">
+        <span class="eq-reset-dot"></span>
+        <span class="eq-lbl">RESET</span>
+      </button>
     </div>
   </div>
 </div>

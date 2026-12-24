@@ -17,7 +17,8 @@ function createWindow() {
     resizable: false,
     maximizable: false,
     frame: false,
-    transparent: true,
+    transparent: process.platform === 'darwin',
+    backgroundColor: process.platform === 'darwin' ? '#00000000' : '#13161b',
     hasShadow: true,
     title: 'NambMix Audio Enhancer',
     icon: app.isPackaged ? undefined : path.join(__dirname, '..', 'build', 'icon.png'),
@@ -31,14 +32,15 @@ function createWindow() {
   win.loadFile(path.join(__dirname, 'renderer', 'index.html'));
 }
 
-// ---------------- macOS system-audio tap helper ----------------
+// ---------------- System-audio tap helper (macOS & Windows) ----------------
 
 const tap = { proc: null, wanted: false, restartTimer: null };
 
 function tapBinary() {
+  const name = process.platform === 'win32' ? 'nambmix-tap.exe' : 'nambmix-tap';
   const p = app.isPackaged
-    ? path.join(process.resourcesPath, 'nambmix-tap')
-    : path.join(__dirname, '..', 'build', 'native', 'nambmix-tap');
+    ? path.join(process.resourcesPath, name)
+    : path.join(__dirname, '..', 'build', 'native', name);
   return fs.existsSync(p) ? p : null;
 }
 
@@ -51,13 +53,15 @@ function startTap() {
   if (tap.proc) return;
   const bin = tapBinary();
   if (!bin) {
-    sendTap('tap:status', { event: 'error', message: 'ไม่พบตัวดักเสียง (nambmix-tap) ให้รัน bun run build:native' });
+    sendTap('tap:status', { event: 'error', message: 'ไม่พบตัวดักเสียง (nambmix-tap) ให้รัน build native ใหม่' });
     return;
   }
-  // Exclude every NambMix process so our own playback is neither captured nor muted.
-  const pids = app.getAppMetrics().map((m) => m.pid);
-  const args = pids.flatMap((pid) => ['--exclude-pid', String(pid)]);
-  const proc = spawn(bin, args, { stdio: ['pipe', 'pipe', 'pipe'] });
+  // Exclude NambMix processes so our own playback is neither captured nor muted.
+  // On Windows, PROCESS_LOOPBACK_MODE_EXCLUDE_TARGET_PROCESS_TREE excludes the root PID and all children.
+  const args = process.platform === 'win32'
+    ? ['--exclude-pid', String(process.pid)]
+    : app.getAppMetrics().map((m) => m.pid).flatMap((pid) => ['--exclude-pid', String(pid)]);
+  const proc = spawn(bin, args, { stdio: ['pipe', 'pipe', 'pipe'], windowsHide: true });
   tap.proc = proc;
 
   let remainder = Buffer.alloc(0);
@@ -106,6 +110,45 @@ function stopTap() {
   }
 }
 
+// ---------------- Dev hot reload ----------------
+
+function setupDevHotReload() {
+  const watchers = [];
+  let reloadTimer = null;
+  let relaunchTimer = null;
+
+  try {
+    const rendererDir = path.join(__dirname, 'renderer');
+    watchers.push(fs.watch(rendererDir, (_ev, filename) => {
+      if (!filename || !/\.(html|css|js)$/i.test(filename)) return;
+      clearTimeout(reloadTimer);
+      reloadTimer = setTimeout(() => {
+        if (win && !win.isDestroyed()) {
+          console.log('[hot-reload] reloading renderer:', filename);
+          win.webContents.reloadIgnoringCache();
+        }
+      }, 150);
+    }));
+
+    watchers.push(fs.watch(__dirname, (_ev, filename) => {
+      if (filename !== 'main.js' && filename !== 'preload.js') return;
+      clearTimeout(relaunchTimer);
+      relaunchTimer = setTimeout(() => {
+        console.log('[hot-reload] relaunching app:', filename);
+        stopTap();
+        app.relaunch();
+        app.exit(0);
+      }, 200);
+    }));
+  } catch (err) {
+    console.warn('[hot-reload] watch failed:', err.message);
+  }
+
+  app.on('before-quit', () => {
+    watchers.forEach((w) => { try { w.close(); } catch {} });
+  });
+}
+
 // ---------------- App lifecycle ----------------
 
 if (!app.requestSingleInstanceLock()) {
@@ -135,6 +178,7 @@ if (!app.requestSingleInstanceLock()) {
     }
 
     createWindow();
+    if (!app.isPackaged) setupDevHotReload();
 
     app.on('activate', () => {
       if (BrowserWindow.getAllWindows().length === 0) createWindow();
@@ -149,7 +193,7 @@ ipcMain.on('win:minimize', () => win?.minimize());
 ipcMain.on('win:close', () => win?.close());
 ipcMain.on('win:set-mode', (_e, mode) => {
   if (!win) return;
-  const [w, h] = mode === 'mini' ? [380, 205] : [880, 650];
+  const [w, h] = mode === 'mini' ? [206, 114] : [880, 650];
   win.setResizable(true);
   win.setContentSize(w, h);
   win.setResizable(false);
@@ -158,6 +202,6 @@ ipcMain.handle('open-external', (_e, url) => {
   if (typeof url === 'string' && url.startsWith('https://')) return shell.openExternal(url);
   return undefined;
 });
-ipcMain.handle('tap:available', () => process.platform === 'darwin' && !!tapBinary());
+ipcMain.handle('tap:available', () => (process.platform === 'darwin' || process.platform === 'win32') && !!tapBinary());
 ipcMain.on('tap:start', startTap);
 ipcMain.on('tap:stop', stopTap);
