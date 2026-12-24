@@ -336,7 +336,7 @@ function pickWindowsOutputA() {
 async function startWindowsRouting() {
   const cable = inputs.find((d) => /cable output/i.test(d.label));
   if (!cable) {
-    setStatus('warn', 'ยังไม่พบ VB-CABLE: ติดตั้ง VB-CABLE ก่อน แล้วเปิด NambMix ใหม่ (กด ? ดูวิธี)');
+    setStatus('warn', 'ยังไม่พบ VB-CABLE: ถ้าเพิ่งติดตั้ง ให้รีสตาร์ทเครื่อง 1 ครั้ง ถ้ายังไม่ได้ติดตั้ง กด ? ดูวิธี');
     return false;
   }
   let res;
@@ -349,7 +349,7 @@ async function startWindowsRouting() {
   if (!res.ok) {
     const reasons = {
       'no-cable': 'ไม่พบ VB-CABLE: ติดตั้ง VB-CABLE ก่อน แล้วเปิด NambMix ใหม่',
-      'already-cable': 'ลำโพงเริ่มต้นเป็น VB-CABLE อยู่แล้ว: ตั้งลำโพงจริงเป็นค่าเริ่มต้นใน Windows ก่อน',
+      'no-real-output': 'ไม่พบลำโพงหรือหูฟังจริงในเครื่อง: ต่อลำโพง/หูฟังก่อน แล้วเปิด NambMix ใหม่',
       'set-failed': `สลับลำโพงไป VB-CABLE ไม่สำเร็จ: ${res.message || ''}`,
     };
     setStatus('err', reasons[res.reason] || `สลับลำโพงไป VB-CABLE ไม่สำเร็จ (${res.reason})`);
@@ -487,6 +487,10 @@ function checkRouting() {
   }
   const inLabel = label(inputs, s.inputId, '');
   const outLabel = s.outA ? label(outputs, s.outA, '') : defaultOutputLabel();
+  if (winRoute) {
+    setStatus('ok', `ทำงานอัตโนมัติ: เสียงทั้งเครื่อง → NambMix → ${outLabel}`);
+    return;
+  }
   const key = (t) => t.toLowerCase().replace(/^default - /, '').replace(/\(.*\)/, '').replace(/output|input/g, '').trim();
   if (inLabel && outLabel && VIRTUAL_RE.test(outLabel) && key(inLabel) === key(outLabel)) {
     setStatus('err', 'A1 ส่งเสียงกลับเข้าอุปกรณ์เดียวกับ INPUT จะเกิดเสียงวนซ้ำ ให้เลือก A1 เป็นลำโพง/หูฟังจริง');
@@ -696,7 +700,7 @@ function openHelp() {
   const win = `
     <h3>Windows</h3>
     <ol>
-      <li>ติดตั้ง <a data-url="https://vb-audio.com/Cable/">VB-CABLE Virtual Audio Device</a> (ฟรี) แล้วรีสตาร์ทเครื่อง</li>
+      <li>ตัวติดตั้ง NambMix จะติดตั้ง VB-CABLE ให้ (กด Yes และ Install เมื่อ Windows ถาม) แล้วรีสตาร์ทเครื่อง 1 ครั้ง ถ้าไม่สำเร็จ ดาวน์โหลด <a data-url="https://vb-audio.com/Cable/">VB-CABLE</a> มาติดตั้งเอง (Run as administrator)</li>
       <li>เปิด NambMix ระบบจะสลับลำโพงเริ่มต้นไป <code>CABLE Input</code> ให้เอง และรับเสียงจาก <code>CABLE Output</code></li>
       <li>เสียงที่ปรับแล้วจะออกลำโพงหรือหูฟังจริงที่ตั้งไว้ใน <b>A1</b> (ถ้าไม่ตรง กด A1 เลือกเอง)</li>
       <li>ปิด NambMix ลำโพงเริ่มต้นจะกลับเป็นเหมือนเดิมให้อัตโนมัติ</li>
@@ -1103,7 +1107,7 @@ function wire() {
     $('#selA2').classList.toggle('on', s.sendB && !!s.outB);
     let inText = 'ยังไม่ได้เลือก';
     if (engine.inputMode === 'system') inText = 'เสียงทั้งเครื่อง (อัตโนมัติ)';
-    if (engine.inputMode === 'device') inText = label(inputs, s.inputId, 'Input device');
+    if (engine.inputMode === 'device') inText = winRoute ? 'เสียงทั้งเครื่อง (อัตโนมัติ)' : label(inputs, s.inputId, 'Input device');
     if (engine.inputMode === 'file') inText = 'ไฟล์เพลง (ทดสอบ)';
     $('#inName').textContent = inText;
     const khz = engine.sampleRate / 1000;
@@ -1154,7 +1158,7 @@ async function boot() {
     render();
     checkRouting();
     if (IS_WIN && !winRoute && !hasCableOutput()) {
-      setStatus('warn', 'ยังไม่พบ VB-CABLE: ติดตั้ง VB-CABLE ก่อน แล้วเปิด NambMix ใหม่ (กด ? ดูวิธี)');
+      setStatus('warn', 'ยังไม่พบ VB-CABLE: ถ้าเพิ่งติดตั้ง ให้รีสตาร์ทเครื่อง 1 ครั้ง ถ้ายังไม่ได้ติดตั้ง กด ? ดูวิธี');
     }
     if (engine.inputMode === 'none' && !localStorage.getItem('nambmix.helpShown')) {
       localStorage.setItem('nambmix.helpShown', '1');

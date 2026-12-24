@@ -1,7 +1,7 @@
 {
   "name": "nambmix",
   "productName": "NambMix Audio Enhancer",
-  "version": "1.1.1",
+  "version": "1.1.4",
   "description": "Desktop audio enhancer with DFX-style effects and a Voicemeeter-style mixer strip",
   "author": "thatchavit",
   "license": "MIT",
@@ -53,6 +53,10 @@
         {
           "from": "build/native/nambmix-tap.exe",
           "to": "nambmix-tap.exe"
+        },
+        {
+          "from": "build/install-vbcable.ps1",
+          "to": "install-vbcable.ps1"
         }
       ],
       "target": [
@@ -70,7 +74,8 @@
       "allowToChangeInstallationDirectory": true,
       "createDesktopShortcut": true,
       "createStartMenuShortcut": true,
-      "shortcutName": "NambMix Audio Enhancer"
+      "shortcutName": "NambMix Audio Enhancer",
+      "include": "build/installer.nsh"
     }
   },
   "trustedDependencies": [

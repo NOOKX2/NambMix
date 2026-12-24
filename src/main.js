@@ -17,9 +17,9 @@ function createWindow() {
     resizable: false,
     maximizable: false,
     frame: false,
-    transparent: process.platform === 'darwin',
-    backgroundColor: process.platform === 'darwin' ? '#00000000' : '#13161b',
-    hasShadow: true,
+    transparent: true,
+    backgroundColor: '#00000000',
+    hasShadow: false,
     title: 'NambMix Audio Enhancer',
     icon: app.isPackaged ? undefined : path.join(__dirname, '..', 'build', 'icon.png'),
     webPreferences: {
@@ -165,10 +165,14 @@ async function winRouteStart() {
 
   const list = JSON.parse(await runHelper(['--list-render']));
   const cable = list.find((d) => /CABLE Input/i.test(d.name));
-  const original = list.find((d) => d.default);
   if (!cable) return { ok: false, reason: 'no-cable' };
-  if (!original) return { ok: false, reason: 'no-default' };
-  if (original.id === cable.id) return { ok: false, reason: 'already-cable' };
+  let original = list.find((d) => d.default);
+  // Windows often makes CABLE the default right after the driver is installed.
+  // Then the real speakers are the first non-virtual device.
+  if (!original || original.id === cable.id) {
+    original = list.find((d) => !/CABLE|VB-Audio|Voicemeeter/i.test(d.name));
+  }
+  if (!original) return { ok: false, reason: 'no-real-output' };
 
   // Save the original before changing anything, so a crash can always be undone.
   fs.mkdirSync(app.getPath('userData'), { recursive: true });
