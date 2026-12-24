@@ -9,6 +9,9 @@ contextBridge.exposeInMainWorld('nambmix', {
   tapAvailable: () => ipcRenderer.invoke('tap:available'),
   startTap: () => ipcRenderer.send('tap:start'),
   stopTap: () => ipcRenderer.send('tap:stop'),
+  routeAvailable: () => ipcRenderer.invoke('win:route-available'),
+  routeStart: () => ipcRenderer.invoke('win:route-start'),
+  routeStop: () => ipcRenderer.invoke('win:route-stop'),
   onTapData: (cb) => ipcRenderer.on('tap:data', (_e, data) => cb(data)),
   onTapStatus: (cb) => ipcRenderer.on('tap:status', (_e, status) => cb(status)),
 });

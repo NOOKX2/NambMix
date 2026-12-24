@@ -4,14 +4,22 @@
 // Usage: nambmix-tap.exe --exclude-pid <pid>
 // stderr carries JSON status lines: {"event":"ready","sampleRate":48000} / {"event":"error","message":"..."}
 
+use std::ffi::c_void;
 use std::io::{self, Read, Write};
 use std::mem::size_of;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
 use std::thread;
 
-use windows::core::{implement, IUnknown, Interface, HRESULT, PCWSTR, PROPVARIANT};
+use windows::core::{implement, IUnknown, Interface, HRESULT, PCWSTR, PROPVARIANT, GUID, PWSTR};
 use windows::Win32::Foundation::{CloseHandle, HANDLE, WAIT_OBJECT_0};
+use windows::Win32::Media::Audio::{
+    eConsole, eRender, IMMDevice, IMMDeviceEnumerator, MMDeviceEnumerator, DEVICE_STATE_ACTIVE,
+};
+use windows::Win32::System::Com::{CoCreateInstance, CoTaskMemFree, CLSCTX_ALL, STGM_READ};
+use windows::Win32::Devices::FunctionDiscovery::PKEY_Device_FriendlyName;
+use windows::Win32::UI::Shell::PropertiesSystem::IPropertyStore;
+
 use windows::Win32::Media::Audio::{
     ActivateAudioInterfaceAsync, IActivateAudioInterfaceAsyncOperation,
     IActivateAudioInterfaceCompletionHandler, IActivateAudioInterfaceCompletionHandler_Impl,
@@ -150,7 +158,162 @@ unsafe fn activate_process_loopback(exclude_pid: u32) -> Result<IAudioClient, St
     Ok(client)
 }
 
+// ---------------- Utility modes: list / set default output device ----------------
+//
+//   nambmix-tap.exe --list-render            -> stdout JSON: [{"id","name","default"}, ...]
+//   nambmix-tap.exe --set-default <deviceId> -> sets console/multimedia/communications default
+//
+// Used by NambMix to route all system audio into VB-CABLE while the app is running.
+
+const CLSID_POLICY_CONFIG: GUID = GUID::from_u128(0x870af99c_171d_4f9e_af0d_e63df40c2bc9);
+const IID_POLICY_CONFIG: GUID = GUID::from_u128(0xf8679f50_850a_41cf_9c72_430f290290c8);
+const VT_LPWSTR: u16 = 31;
+
+/// Undocumented but long-standing IPolicyConfig (Windows 10/11) vtable. Only the slots we
+/// call are typed; the others are placeholders so SetDefaultEndpoint lands at the right index.
+#[repr(C)]
+struct PolicyConfigVtbl {
+    query_interface: usize,
+    add_ref: usize,
+    release: usize,
+    get_mix_format: usize,
+    get_device_format: usize,
+    reset_device_format: usize,
+    set_device_format: usize,
+    get_processing_period: usize,
+    set_processing_period: usize,
+    get_share_mode: usize,
+    set_share_mode: usize,
+    get_property_value: usize,
+    set_property_value: usize,
+    set_default_endpoint: unsafe extern "system" fn(*mut c_void, PCWSTR, u32) -> HRESULT,
+    set_endpoint_visibility: usize,
+}
+
+unsafe fn take_pwstr(p: PWSTR) -> String {
+    let s = p.to_string().unwrap_or_default();
+    CoTaskMemFree(Some(p.0 as *const c_void));
+    s
+}
+
+unsafe fn friendly_name(dev: &IMMDevice) -> String {
+    let Ok(store): Result<IPropertyStore, _> = dev.OpenPropertyStore(STGM_READ) else { return String::new() };
+    let Ok(pv) = store.GetValue(&PKEY_Device_FriendlyName) else { return String::new() };
+    // PROPVARIANT layout (x86/x64): vt at offset 0, pointer payload at offset 8.
+    let base = &pv as *const PROPVARIANT as *const u8;
+    if *(base as *const u16) != VT_LPWSTR {
+        return String::new();
+    }
+    let p = *(base.add(8) as *const *const u16);
+    if p.is_null() {
+        return String::new();
+    }
+    let mut len = 0;
+    while *p.add(len) != 0 {
+        len += 1;
+    }
+    String::from_utf16_lossy(std::slice::from_raw_parts(p, len))
+}
+
+unsafe fn current_default_id() -> Result<String, String> {
+    let en: IMMDeviceEnumerator = CoCreateInstance(&MMDeviceEnumerator, None, CLSCTX_ALL)
+        .map_err(|e| format!("CoCreateInstance(MMDeviceEnumerator) failed: {e}"))?;
+    let dev = en
+        .GetDefaultAudioEndpoint(eRender, eConsole)
+        .map_err(|e| format!("GetDefaultAudioEndpoint failed: {e}"))?;
+    let id = dev.GetId().map_err(|e| format!("GetId failed: {e}"))?;
+    Ok(take_pwstr(id))
+}
+
+fn json_str(s: &str) -> String {
+    format!("\"{}\"", s.replace('\\', "\\\\").replace('"', "\\\""))
+}
+
+unsafe fn list_render() -> Result<String, String> {
+    let en: IMMDeviceEnumerator = CoCreateInstance(&MMDeviceEnumerator, None, CLSCTX_ALL)
+        .map_err(|e| format!("CoCreateInstance(MMDeviceEnumerator) failed: {e}"))?;
+    let default_id = current_default_id()?;
+    let coll = en
+        .EnumAudioEndpoints(eRender, DEVICE_STATE_ACTIVE)
+        .map_err(|e| format!("EnumAudioEndpoints failed: {e}"))?;
+    let count = coll.GetCount().map_err(|e| format!("GetCount failed: {e}"))?;
+    let mut parts = Vec::new();
+    for i in 0..count {
+        let dev = coll.Item(i).map_err(|e| format!("Item failed: {e}"))?;
+        let id = take_pwstr(dev.GetId().map_err(|e| format!("GetId failed: {e}"))?);
+        let name = friendly_name(&dev);
+        let is_default = id == default_id;
+        parts.push(format!(
+            "{{\"id\":{},\"name\":{},\"default\":{}}}",
+            json_str(&id),
+            json_str(&name),
+            is_default
+        ));
+    }
+    Ok(format!("[{}]", parts.join(",")))
+}
+
+unsafe fn set_default(device_id: &str) -> Result<(), String> {
+    let unk: IUnknown = CoCreateInstance(&CLSID_POLICY_CONFIG, None, CLSCTX_ALL)
+        .map_err(|e| format!("CoCreateInstance(PolicyConfig) failed: {e}"))?;
+    let mut raw: *mut c_void = std::ptr::null_mut();
+    unk.query(&IID_POLICY_CONFIG, &mut raw)
+        .ok()
+        .map_err(|e| format!("QueryInterface(IPolicyConfig) failed: {e}"))?;
+    let policy = IUnknown::from_raw(raw);
+
+    let wide: Vec<u16> = device_id.encode_utf16().chain(std::iter::once(0)).collect();
+    let vtbl = *(policy.as_raw() as *const *const PolicyConfigVtbl);
+    // eConsole = 0, eMultimedia = 1, eCommunications = 2
+    for role in [0u32, 1, 2] {
+        let hr = ((*vtbl).set_default_endpoint)(policy.as_raw(), PCWSTR(wide.as_ptr()), role);
+        if hr.is_err() {
+            return Err(format!("SetDefaultEndpoint(role {role}) failed: 0x{:08X}", hr.0 as u32));
+        }
+    }
+    drop(policy);
+
+    let now = current_default_id()?;
+    if now != device_id {
+        return Err("ตั้งค่าอุปกรณ์เริ่มต้นไม่สำเร็จ (ค่าที่อ่านกลับไม่ตรง)".into());
+    }
+    Ok(())
+}
+
+/// Returns Some(exit_code) when a utility mode was requested, None for normal tap mode.
+fn run_utility(argv: &[String]) -> Option<i32> {
+    let pos = argv.iter().position(|a| a == "--list-render" || a == "--set-default")?;
+    let list_mode = argv[pos] == "--list-render";
+    unsafe {
+        if CoInitializeEx(None, COINIT_MULTITHREADED).is_err() {
+            emit_error("CoInitializeEx failed");
+            return Some(1);
+        }
+        let result: Result<(), String> = if list_mode {
+            list_render().map(|json| println!("{json}"))
+        } else {
+            match argv.get(pos + 1) {
+                Some(id) => set_default(id).map(|_| println!("{{\"ok\":true}}")),
+                None => Err("missing device id for --set-default".into()),
+            }
+        };
+        CoUninitialize();
+        match result {
+            Ok(()) => Some(0),
+            Err(msg) => {
+                emit_error(&msg);
+                Some(1)
+            }
+        }
+    }
+}
+
 fn main() {
+    let argv: Vec<String> = std::env::args().collect();
+    if let Some(code) = run_utility(&argv) {
+        std::process::exit(code);
+    }
+
     let exclude_pid = parse_exclude_pid();
 
     let stop = Arc::new(AtomicBool::new(false));

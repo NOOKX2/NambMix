@@ -6,6 +6,7 @@ const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
 const $$ = (sel) => [...document.querySelectorAll(sel)];
 const bridge = window.nambmix || { platform: 'web', minimize() {}, close() { window.close(); }, setMode() {}, openExternal(u) { window.open(u); } };
 const IS_MAC = bridge.platform === 'darwin';
+const IS_WIN = bridge.platform === 'win32';
 const VIRTUAL_RE = /blackhole|cable output|cable input|vb-audio|voicemeeter|soundflower|loopback/i;
 const STORE_KEY = 'nambmix.settings.v1';
 
@@ -237,6 +238,8 @@ function outputMenuItems(current, onPick, allowNone) {
   if (allowNone) items.push({ label: 'ไม่ใช้ (ปิด A2)', checked: !current, action: () => onPick('') });
   for (const d of outputs) {
     const isDefault = d.deviceId === 'default';
+    // While routed, the default device is VB-CABLE. Using it would feed our own output back in.
+    if (isDefault && IS_WIN && winRoute) continue;
     const id = isDefault ? (allowNone ? 'default' : '') : d.deviceId;
     items.push({
       label: d.label || (isDefault ? 'System Default' : 'Output device'),
@@ -298,6 +301,94 @@ function onTapStatus(st) {
   checkRouting();
 }
 
+// ---------------- Windows: VB-CABLE auto-routing ----------------
+// The main process switches the default playback device to "CABLE Input".
+// We capture "CABLE Output" and send the processed audio to the real speakers.
+// While routed, the 'default' output entry is NOT the speakers (it is CABLE), so it is never used.
+
+let winRoute = null; // { originalName } while NambMix holds the default output
+
+const hasCableOutput = () => inputs.some((d) => /cable output/i.test(d.label));
+const normName = (t) => (t || '').toLowerCase().replace(/^default\s*-\s*/, '').replace(/[^a-z0-9]/g, '');
+
+function findRealOutput(name) {
+  const want = normName(name);
+  if (!want) return null;
+  const real = outputs.filter((d) => d.deviceId !== 'default' && !VIRTUAL_RE.test(d.label));
+  return (
+    real.find((d) => normName(d.label) === want) ||
+    real.find((d) => {
+      const n = normName(d.label);
+      return n && (n.includes(want) || want.includes(n));
+    }) ||
+    null
+  );
+}
+
+// A1 must be the real speakers while routed: keep the saved choice if valid, else the original default.
+function pickWindowsOutputA() {
+  if (!winRoute) return null;
+  const saved = outputs.find((d) => d.deviceId === s.outA);
+  if (saved && saved.deviceId !== 'default' && !VIRTUAL_RE.test(saved.label)) return saved.deviceId;
+  return findRealOutput(winRoute.originalName)?.deviceId || null;
+}
+
+async function startWindowsRouting() {
+  const cable = inputs.find((d) => /cable output/i.test(d.label));
+  if (!cable) {
+    setStatus('warn', 'ยังไม่พบ VB-CABLE: ติดตั้ง VB-CABLE ก่อน แล้วเปิด NambMix ใหม่ (กด ? ดูวิธี)');
+    return false;
+  }
+  let res;
+  try {
+    res = await bridge.routeStart();
+  } catch (err) {
+    setStatus('err', `สลับลำโพงไป VB-CABLE ไม่สำเร็จ: ${err.message}`);
+    return false;
+  }
+  if (!res.ok) {
+    const reasons = {
+      'no-cable': 'ไม่พบ VB-CABLE: ติดตั้ง VB-CABLE ก่อน แล้วเปิด NambMix ใหม่',
+      'already-cable': 'ลำโพงเริ่มต้นเป็น VB-CABLE อยู่แล้ว: ตั้งลำโพงจริงเป็นค่าเริ่มต้นใน Windows ก่อน',
+      'set-failed': `สลับลำโพงไป VB-CABLE ไม่สำเร็จ: ${res.message || ''}`,
+    };
+    setStatus('err', reasons[res.reason] || `สลับลำโพงไป VB-CABLE ไม่สำเร็จ (${res.reason})`);
+    return false;
+  }
+  winRoute = { originalName: res.originalName };
+  await setInputDevice(cable.deviceId);
+  if (engine.inputMode !== 'device') {
+    await stopWindowsRouting();
+    return false;
+  }
+  return true;
+}
+
+async function stopWindowsRouting() {
+  if (!winRoute) return;
+  winRoute = null;
+  try {
+    await bridge.routeStop();
+  } catch (err) {
+    setStatus('err', `คืนลำโพงเริ่มต้นไม่สำเร็จ: ${err.message}`);
+  }
+}
+
+async function setWindowsAuto() {
+  if (winRoute) return;
+  const ok = await startWindowsRouting();
+  if (!ok) return;
+  const outId = pickWindowsOutputA();
+  if (outId) await setOutputA(outId);
+  render();
+  checkRouting();
+}
+
+async function chooseInput(id) {
+  await stopWindowsRouting();
+  await setInputDevice(id);
+}
+
 async function setInputDevice(id) {
   try {
     await engine.useDevice(id);
@@ -324,22 +415,29 @@ async function openFile(file) {
 }
 
 function inputMenu() {
-  const items = [
-    { header: 'แหล่งเสียงขาเข้า' },
-    {
-      label: tapAvailable ? 'เสียงทั้งเครื่องอัตโนมัติ (System Audio)' : 'เสียงทั้งเครื่องอัตโนมัติ (ใช้ได้บน macOS 14.2+ / Windows 10–11)',
+  const items = [{ header: 'แหล่งเสียงขาเข้า' }];
+  if (IS_WIN) {
+    items.push({
+      label: hasCableOutput() ? 'เสียงทั้งเครื่องอัตโนมัติ (VB-CABLE)' : 'เสียงทั้งเครื่องอัตโนมัติ (ต้องติดตั้ง VB-CABLE ก่อน)',
+      checked: !!winRoute,
+      disabled: !hasCableOutput() && !winRoute,
+      action: setWindowsAuto,
+    });
+  } else {
+    items.push({
+      label: tapAvailable ? 'เสียงทั้งเครื่องอัตโนมัติ (System Audio)' : 'เสียงทั้งเครื่องอัตโนมัติ (ใช้ได้บน macOS 14.2+)',
       checked: engine.inputMode === 'system',
       disabled: !tapAvailable,
       action: setSystemAudio,
-    },
-    { separator: true },
-  ];
+    });
+  }
+  items.push({ separator: true });
   for (const d of inputs) {
     const virtual = VIRTUAL_RE.test(d.label);
     items.push({
       label: `${d.label || 'Input device'}${virtual ? '  (virtual)' : ''}`,
       checked: engine.inputMode === 'device' && s.inputId === d.deviceId,
-      action: () => setInputDevice(d.deviceId),
+      action: () => chooseInput(d.deviceId),
     });
   }
   if (!inputs.length) items.push({ label: 'ไม่พบอุปกรณ์ขาเข้า', disabled: true });
@@ -349,8 +447,9 @@ function inputMenu() {
     {
       label: 'หยุดรับเสียง',
       checked: engine.inputMode === 'none',
-      action: () => {
+      action: async () => {
         engine.stopInput();
+        await stopWindowsRouting();
         $('#fileCtl').classList.add('hidden');
         render();
         checkRouting();
@@ -598,9 +697,9 @@ function openHelp() {
     <h3>Windows</h3>
     <ol>
       <li>ติดตั้ง <a data-url="https://vb-audio.com/Cable/">VB-CABLE Virtual Audio Device</a> (ฟรี) แล้วรีสตาร์ทเครื่อง</li>
-      <li>Settings → System → Sound → Output เลือก <code>CABLE Input</code></li>
-      <li>ในโปรแกรมนี้ กด <b>INPUT</b> เลือก <code>CABLE Output</code></li>
-      <li>กด <b>A1</b> เลือกลำโพงหรือหูฟังจริง (เช่น Realtek, Headset)</li>
+      <li>เปิด NambMix ระบบจะสลับลำโพงเริ่มต้นไป <code>CABLE Input</code> ให้เอง และรับเสียงจาก <code>CABLE Output</code></li>
+      <li>เสียงที่ปรับแล้วจะออกลำโพงหรือหูฟังจริงที่ตั้งไว้ใน <b>A1</b> (ถ้าไม่ตรง กด A1 เลือกเอง)</li>
+      <li>ปิด NambMix ลำโพงเริ่มต้นจะกลับเป็นเหมือนเดิมให้อัตโนมัติ</li>
     </ol>`;
   const mac = `
     <h3>macOS</h3>
@@ -880,7 +979,7 @@ function wire() {
   $('#miniMin').addEventListener('click', () => bridge.minimize());
 
   const menuBtns = [
-    'btnMenu', 'btnInput', 'selA1', 'selA2', 'btnPresets', 'btnDfxMenu', 'btnSkins', 'btnBgSkin',
+    'btnMenu', 'btnInput', 'selA1', 'selA2', 'btnPresets', 'btnDfxMenu', 'btnSkins',
     'miniA1', 'miniA2', 'miniPresets',
   ];
   menuBtns.forEach((id) => document.getElementById(id).setAttribute('data-menu', ''));
@@ -909,10 +1008,8 @@ function wire() {
       { separator: true },
       { header: 'ไฟ RGB (กะพริบ / ไล่สี)' },
       ...Object.entries(RGB_MODES).map(([id, m]) => ({ label: m.title, checked: s.skin === id, action: () => update({ skin: id }) })),
-    ]);
-  const openBgMenu = (e) =>
-    showMenu(e.currentTarget, [
-      { header: 'สีพื้นหลัง (Background)' },
+      { separator: true },
+      { header: 'สีพื้นหลัง / เส้นขอบ' },
       ...Object.entries(BG_SKINS).map(([id, bg]) => ({ label: bg.title, checked: (s.bgSkin || 'cyber') === id, action: () => update({ bgSkin: id }) })),
     ]);
 
@@ -927,7 +1024,6 @@ function wire() {
   $('#btnPresets').addEventListener('click', openPresetsMenu);
   $('#miniPresets').addEventListener('click', openPresetsMenu);
   $('#btnSkins').addEventListener('click', openSkinsMenu);
-  $('#btnBgSkin').addEventListener('click', openBgMenu);
 
   // Mini mode toggles
   const mPower = $('#miniPower');
@@ -1032,7 +1128,11 @@ async function boot() {
     tapAvailable = bridge.tapAvailable ? await bridge.tapAvailable() : false;
     if (bridge.onTapStatus) bridge.onTapStatus(onTapStatus);
     const savedDevice = s.inputId && s.inputId !== '__system__' && inputs.some((d) => d.deviceId === s.inputId);
-    if (savedDevice) {
+    if (IS_WIN) {
+      // Windows: route through VB-CABLE automatically, the same way macOS captures system audio.
+      const routed = await startWindowsRouting();
+      if (!routed && savedDevice) await setInputDevice(s.inputId);
+    } else if (savedDevice) {
       await setInputDevice(s.inputId);
     } else if (tapAvailable) {
       await setSystemAudio();
@@ -1043,6 +1143,7 @@ async function boot() {
 
     // Never default A1 to the virtual cable itself.
     let outA = outputs.some((d) => d.deviceId === s.outA) ? s.outA : '';
+    if (winRoute) outA = pickWindowsOutputA() || outA;
     if (!outA && VIRTUAL_RE.test(defaultOutputLabel())) {
       outA = outputs.find((d) => d.deviceId !== 'default' && !VIRTUAL_RE.test(d.label))?.deviceId || '';
     }
@@ -1052,6 +1153,9 @@ async function boot() {
 
     render();
     checkRouting();
+    if (IS_WIN && !winRoute && !hasCableOutput()) {
+      setStatus('warn', 'ยังไม่พบ VB-CABLE: ติดตั้ง VB-CABLE ก่อน แล้วเปิด NambMix ใหม่ (กด ? ดูวิธี)');
+    }
     if (engine.inputMode === 'none' && !localStorage.getItem('nambmix.helpShown')) {
       localStorage.setItem('nambmix.helpShown', '1');
       openHelp();

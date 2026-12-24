@@ -10,6 +10,7 @@ windows-core = "0.58"
 version = "0.58"
 features = [
     "implement",
+    "Win32_Devices_FunctionDiscovery",
     "Win32_Foundation",
     "Win32_Media_Audio",
     "Win32_Media_Multimedia",
@@ -18,6 +19,7 @@ features = [
     "Win32_System_Com_StructuredStorage",
     "Win32_System_Threading",
     "Win32_System_Variant",
+    "Win32_UI_Shell_PropertiesSystem",
 ]
 
 [profile.release]

@@ -1,5 +1,5 @@
 const { app, BrowserWindow, ipcMain, shell, systemPreferences, session, Menu } = require('electron');
-const { spawn } = require('child_process');
+const { spawn, execFile, execFileSync } = require('child_process');
 const fs = require('fs');
 const path = require('path');
 
@@ -110,6 +110,107 @@ function stopTap() {
   }
 }
 
+// ---------------- Windows: route system audio through VB-CABLE ----------------
+// Windows cannot mute another app's audio with loopback capture, so we switch the
+// default playback device to "CABLE Input" while NambMix runs, capture "CABLE Output",
+// and send the processed audio to the real speakers. The original default is restored
+// on quit, and on the next launch if the app crashed while routed.
+
+const routing = { active: false, originalId: '', originalName: '' };
+
+function routeStatePath() {
+  return path.join(app.getPath('userData'), 'routing-state.json');
+}
+
+function runHelper(args) {
+  return new Promise((resolve, reject) => {
+    const bin = tapBinary();
+    if (!bin) return reject(new Error('ไม่พบตัวช่วย nambmix-tap.exe ให้รัน build native ใหม่'));
+    execFile(bin, args, { windowsHide: true, timeout: 8000 }, (err, stdout, stderr) => {
+      if (err) {
+        let msg = err.message;
+        try {
+          msg = JSON.parse(String(stderr).trim().split('\n').pop()).message || msg;
+        } catch {
+          // stderr was not JSON; keep the generic message
+        }
+        return reject(new Error(msg));
+      }
+      resolve(String(stdout));
+    });
+  });
+}
+
+function runHelperSync(args) {
+  const bin = tapBinary();
+  if (!bin) throw new Error('missing nambmix-tap.exe');
+  return execFileSync(bin, args, { windowsHide: true, timeout: 8000, stdio: ['ignore', 'pipe', 'pipe'] }).toString();
+}
+
+// Put the original default playback device back. Synchronous so it finishes before quit.
+function restoreDefaultSync() {
+  if (routing.originalId) {
+    try {
+      runHelperSync(['--set-default', routing.originalId]);
+    } catch (err) {
+      console.warn('[route] restore failed:', err.message);
+    }
+  }
+  routing.active = false;
+  try { fs.unlinkSync(routeStatePath()); } catch {}
+}
+
+async function winRouteStart() {
+  if (routing.active) return { ok: true, originalName: routing.originalName };
+
+  const list = JSON.parse(await runHelper(['--list-render']));
+  const cable = list.find((d) => /CABLE Input/i.test(d.name));
+  const original = list.find((d) => d.default);
+  if (!cable) return { ok: false, reason: 'no-cable' };
+  if (!original) return { ok: false, reason: 'no-default' };
+  if (original.id === cable.id) return { ok: false, reason: 'already-cable' };
+
+  // Save the original before changing anything, so a crash can always be undone.
+  fs.mkdirSync(app.getPath('userData'), { recursive: true });
+  fs.writeFileSync(routeStatePath(), JSON.stringify({ originalId: original.id, originalName: original.name }));
+  routing.originalId = original.id;
+  routing.originalName = original.name;
+
+  try {
+    await runHelper(['--set-default', cable.id]);
+  } catch (err) {
+    restoreDefaultSync();
+    return { ok: false, reason: 'set-failed', message: err.message };
+  }
+  routing.active = true;
+  return { ok: true, originalName: original.name };
+}
+
+async function winRouteStop() {
+  if (routing.active) restoreDefaultSync();
+  return { ok: true };
+}
+
+// If the app crashed or was killed while routed, the saved state tells us the original device.
+function recoverRouting() {
+  let st;
+  try {
+    st = JSON.parse(fs.readFileSync(routeStatePath(), 'utf8'));
+  } catch {
+    return; // no state file, nothing to recover
+  }
+  if (st && st.originalId) {
+    routing.originalId = st.originalId;
+    try {
+      runHelperSync(['--set-default', st.originalId]);
+    } catch (err) {
+      console.warn('[route] crash recovery failed:', err.message);
+    }
+  }
+  routing.originalId = '';
+  try { fs.unlinkSync(routeStatePath()); } catch {}
+}
+
 // ---------------- Dev hot reload ----------------
 
 function setupDevHotReload() {
@@ -136,6 +237,7 @@ function setupDevHotReload() {
       relaunchTimer = setTimeout(() => {
         console.log('[hot-reload] relaunching app:', filename);
         stopTap();
+        if (routing.active) restoreDefaultSync();
         app.relaunch();
         app.exit(0);
       }, 200);
@@ -177,6 +279,7 @@ if (!app.requestSingleInstanceLock()) {
       Menu.setApplicationMenu(null);
     }
 
+    if (process.platform === 'win32') recoverRouting();
     createWindow();
     if (!app.isPackaged) setupDevHotReload();
 
@@ -187,7 +290,10 @@ if (!app.requestSingleInstanceLock()) {
 }
 
 app.on('window-all-closed', () => app.quit());
-app.on('before-quit', stopTap);
+app.on('before-quit', () => {
+  stopTap();
+  if (routing.active) restoreDefaultSync();
+});
 
 ipcMain.on('win:minimize', () => win?.minimize());
 ipcMain.on('win:close', () => win?.close());
@@ -202,6 +308,9 @@ ipcMain.handle('open-external', (_e, url) => {
   if (typeof url === 'string' && url.startsWith('https://')) return shell.openExternal(url);
   return undefined;
 });
-ipcMain.handle('tap:available', () => (process.platform === 'darwin' || process.platform === 'win32') && !!tapBinary());
+ipcMain.handle('tap:available', () => process.platform === 'darwin' && !!tapBinary());
 ipcMain.on('tap:start', startTap);
 ipcMain.on('tap:stop', stopTap);
+ipcMain.handle('win:route-available', () => process.platform === 'win32' && !!tapBinary());
+ipcMain.handle('win:route-start', () => (process.platform === 'win32' ? winRouteStart() : { ok: false, reason: 'unsupported' }));
+ipcMain.handle('win:route-stop', () => winRouteStop());
