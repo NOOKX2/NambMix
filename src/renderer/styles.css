@@ -174,6 +174,7 @@ button { font-family: inherit; cursor: pointer; border: none; background: none; 
 .fx-rows { display: flex; flex-direction: column; justify-content: space-between; gap: 5px;
   background: rgba(6,15,28,.55); border: 1px solid rgba(56,176,255,.15); border-radius: 8px; padding: 8px; }
 .fx-row { display: grid; grid-template-columns: 28px 1fr; grid-template-rows: 13px 14px; column-gap: 8px; align-items: center; }
+.fx-row .fx-pow svg { display: block; margin: auto; }
 .fx-row .fx-pow { grid-row: 1 / 3; width: 28px; height: 28px; border-radius: 50%; font-size: 13px;
   color: var(--b1); background: radial-gradient(circle at 35% 30%, #19375e, #0a182b);
   border: 1.5px solid var(--b1); box-shadow: 0 0 10px rgba(41,197,255,.4);
@@ -218,7 +219,9 @@ button { font-family: inherit; cursor: pointer; border: none; background: none; 
 .power span { font-size: 22px; line-height: 1; text-shadow: 0 0 8px var(--b1); }
 .power.off { background: radial-gradient(circle at 50% 35%, #263647, #111c29 70%);
   border-color: #3a516b; box-shadow: none; color: #7e95ad; }
+.power span svg { display: block; filter: drop-shadow(0 0 6px var(--b1)); }
 .power.off span { text-shadow: none; }
+.power.off span svg { filter: none; }
 
 /* ---------- Status bar ---------- */
 .status { height: 24px; background: #050d18; display: flex; align-items: center; gap: 6px; padding: 0 12px;

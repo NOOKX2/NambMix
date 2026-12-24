@@ -505,7 +505,7 @@ function buildFxRows() {
   for (const row of $$('.fx-row')) {
     const key = row.dataset.key;
     const onKey = `${key}On`;
-    row.innerHTML = `<button class="fx-pow" title="เปิด/ปิด">⏻</button><label>${row.dataset.label}</label>
+    row.innerHTML = `<button class="fx-pow" title="เปิด/ปิด"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" aria-hidden="true"><path d="M12 3v8"/><path d="M17.66 6.34a8 8 0 1 1-11.32 0"/></svg></button><label>${row.dataset.label}</label>
       <input type="range" min="0" max="10" step="0.1" />`;
     const pow = row.querySelector('.fx-pow');
     const range = row.querySelector('input');
