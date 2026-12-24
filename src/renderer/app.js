@@ -1,5 +1,5 @@
 import { AudioEngine, EQ_FREQS } from './audio.js';
-import { DEFAULTS, PRESETS, SKINS, RGB_MODES, BG_SKINS } from './presets.js';
+import { DEFAULTS, PRESETS, SKINS, RGB_MODES, BG_SKINS, BG_RGB_MODES } from './presets.js';
 
 const $ = (sel) => document.querySelector(sel);
 const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
@@ -24,6 +24,7 @@ function loadSettings() {
     const saved = JSON.parse(localStorage.getItem(STORE_KEY) || '{}');
     const merged = { ...DEFAULTS, ...saved };
     if (!SKINS[merged.skin] && !RGB_MODES[merged.skin]) merged.skin = 'cyber';
+    if (!BG_SKINS[merged.bgSkin] && !BG_RGB_MODES[merged.bgSkin]) merged.bgSkin = 'cyber';
     if (!saved.skinV3) {
       merged.skin = 'cyber';
       merged.skinV3 = true;
@@ -168,13 +169,7 @@ const popup = $('#popup');
 const popupBackdrop = $('#popupBackdrop');
 let popupAnchor = null;
 
-function showMenu(anchor, items) {
-  if (!popup.classList.contains('hidden') && popupAnchor === anchor) {
-    hideMenu();
-    return;
-  }
-  popupAnchor = anchor;
-  popup.innerHTML = '';
+function renderMenuItems(parent, items) {
   for (const it of items) {
     const d = document.createElement('div');
     if (it.header) {
@@ -193,7 +188,28 @@ function showMenu(anchor, items) {
         });
       }
     }
-    popup.appendChild(d);
+    parent.appendChild(d);
+  }
+}
+
+function showMenu(anchor, items, opts = {}) {
+  if (!popup.classList.contains('hidden') && popupAnchor === anchor) {
+    hideMenu();
+    return;
+  }
+  popupAnchor = anchor;
+  popup.innerHTML = '';
+  const isCols = Array.isArray(opts.columns);
+  popup.classList.toggle('popup-cols', isCols);
+  if (isCols) {
+    for (const col of opts.columns) {
+      const wrap = document.createElement('div');
+      wrap.className = 'pcol';
+      renderMenuItems(wrap, [{ header: col.header }, ...col.items]);
+      popup.appendChild(wrap);
+    }
+  } else {
+    renderMenuItems(popup, items);
   }
   popupBackdrop.classList.remove('hidden');
   popup.classList.remove('hidden');
@@ -202,7 +218,7 @@ function showMenu(anchor, items) {
   const ph = popup.offsetHeight;
   let x = r.left;
   let y = r.bottom + 4;
-  if (x + pw > window.innerWidth - 6) x = window.innerWidth - pw - 6;
+  if (x + pw > window.innerWidth - 6) x = Math.max(6, window.innerWidth - pw - 6);
   if (y + ph > window.innerHeight - 6) y = Math.max(6, r.top - ph - 4);
   popup.style.left = `${x}px`;
   popup.style.top = `${y}px`;
@@ -615,42 +631,117 @@ function applyPreset(p) {
 }
 
 const isRgbSkin = () => Boolean(RGB_MODES[s.skin]);
+const isRgbBg = () => Boolean(BG_RGB_MODES[s.bgSkin]);
+const isAnyRgb = () => isRgbSkin() || isRgbBg();
 
 function updateRgb(now = performance.now()) {
-  if (!isRgbSkin()) return;
   const root = document.documentElement.style;
-  let h = (now * 0.055) % 360;
-  let l1 = 64;
-  let l2 = 50;
+  const energy = clamp(Math.max(meter.inL, meter.inR, meter.aL, meter.aR), 0, 1);
 
-  if (s.skin === 'rgb_breath') {
-    h = (now * 0.03) % 360;
-    const wave = 0.5 + 0.5 * Math.sin(now * 0.004);
-    l1 = 26 + wave * 44;
-    l2 = 16 + wave * 36;
-  } else if (s.skin === 'rgb_party') {
-    const palette = [195, 285, 335, 145, 45, 10];
-    const idx = Math.floor(now / 320) % palette.length;
-    h = palette[idx];
-    const flash = (now % 320) < 160 ? 1 : 0.72;
-    l1 = 66 * flash;
-    l2 = 52 * flash;
-  } else if (s.skin === 'rgb_music') {
-    const energy = clamp(Math.max(meter.inL, meter.inR, meter.aL, meter.aR), 0, 1);
-    h = ((now * 0.06) + energy * 150) % 360;
-    l1 = 30 + energy * 42;
-    l2 = 20 + energy * 34;
+  if (isRgbSkin()) {
+    let h = (now * 0.055) % 360;
+    let l1 = 64;
+    let l2 = 50;
+    let spread = 90;
+
+    if (s.skin === 'rgb_breath') {
+      h = (now * 0.03) % 360;
+      const wave = 0.5 + 0.5 * Math.sin(now * 0.004);
+      l1 = 26 + wave * 44;
+      l2 = 16 + wave * 36;
+    } else if (s.skin === 'rgb_party') {
+      const palette = [195, 285, 335, 145, 45, 10];
+      const idx = Math.floor(now / 320) % palette.length;
+      h = palette[idx];
+      const flash = (now % 320) < 160 ? 1 : 0.72;
+      l1 = 66 * flash;
+      l2 = 52 * flash;
+    } else if (s.skin === 'rgb_music') {
+      h = ((now * 0.06) + energy * 150) % 360;
+      l1 = 30 + energy * 42;
+      l2 = 20 + energy * 34;
+    } else if (s.skin === 'rgb_cyber') {
+      h = 190 + (0.5 + 0.5 * Math.sin(now * 0.0022)) * 145;
+      spread = 45;
+    } else if (s.skin === 'rgb_ocean') {
+      h = 165 + (0.5 + 0.5 * Math.sin(now * 0.0018)) * 65;
+      l1 = 56 + 10 * Math.sin(now * 0.003);
+      l2 = 42 + 8 * Math.sin(now * 0.003);
+      spread = 22;
+    } else if (s.skin === 'rgb_fire') {
+      h = 5 + (0.5 + 0.5 * Math.sin(now * 0.0035)) * 42;
+      l1 = 56 + 12 * Math.sin(now * 0.006);
+      l2 = 44 + 10 * Math.sin(now * 0.006);
+      spread = 16;
+    } else if (s.skin === 'rgb_aurora') {
+      h = 130 + (0.5 + 0.5 * Math.sin(now * 0.0015)) * 150;
+      l1 = 58 + 10 * Math.sin(now * 0.0025);
+      l2 = 44 + 8 * Math.sin(now * 0.0025);
+      spread = 38;
+    }
+
+    const c = (off, l) => `hsl(${((h + off) % 360).toFixed(1)}, 95%, ${l.toFixed(1)}%)`;
+    root.setProperty('--b1', c(0, l1));
+    root.setProperty('--b2', c(32, l2));
+    root.setProperty('--rgb2', c(spread, l1));
+    root.setProperty('--rgb2b', c(spread + 32, l2));
+    root.setProperty('--rgb3', c(spread * 2, l1));
+    root.setProperty('--rgb3b', c(spread * 2 + 32, l2));
+    root.setProperty('--rgb4', c(spread * 3, l1));
+    root.setProperty('--rgb4b', c(spread * 3 + 32, l2));
   }
 
-  const c = (off, l) => `hsl(${((h + off) % 360).toFixed(1)}, 95%, ${l.toFixed(1)}%)`;
-  root.setProperty('--b1', c(0, l1));
-  root.setProperty('--b2', c(36, l2));
-  root.setProperty('--rgb2', c(90, l1));
-  root.setProperty('--rgb2b', c(126, l2));
-  root.setProperty('--rgb3', c(180, l1));
-  root.setProperty('--rgb3b', c(216, l2));
-  root.setProperty('--rgb4', c(270, l1));
-  root.setProperty('--rgb4b', c(306, l2));
+  if (isRgbBg()) {
+    let bh = (now * 0.032) % 360;
+    let bl = 15;
+    let bd = 7.5;
+    let b5l = 60;
+    let bgSpread = 90;
+
+    if (s.bgSkin === 'bg_rgb_breath') {
+      bh = (now * 0.022) % 360;
+      const w = 0.5 + 0.5 * Math.sin(now * 0.003);
+      bl = 9 + w * 11;
+      bd = 4.5 + w * 5.5;
+      b5l = 42 + w * 26;
+    } else if (s.bgSkin === 'bg_rgb_music') {
+      bh = ((now * 0.035) + energy * 140) % 360;
+      bl = 10 + energy * 13;
+      bd = 5 + energy * 6;
+      b5l = 45 + energy * 28;
+    } else if (s.bgSkin === 'bg_rgb_aurora') {
+      bh = 135 + (0.5 + 0.5 * Math.sin(now * 0.0014)) * 145;
+      bl = 14 + 4 * Math.sin(now * 0.0022);
+      bd = 7 + 2 * Math.sin(now * 0.0022);
+      bgSpread = 45;
+    } else if (s.bgSkin === 'bg_rgb_cyber') {
+      bh = 195 + (0.5 + 0.5 * Math.sin(now * 0.002)) * 135;
+      bl = 15;
+      bd = 7.5;
+      bgSpread = 50;
+    } else if (s.bgSkin === 'bg_rgb_fire') {
+      bh = 4 + (0.5 + 0.5 * Math.sin(now * 0.003)) * 38;
+      bl = 14 + 5 * Math.sin(now * 0.005);
+      bd = 7 + 2.5 * Math.sin(now * 0.005);
+      bgSpread = 18;
+    }
+
+    const bg3 = (off) => `hsl(${((bh + off) % 360).toFixed(1)}, 82%, ${(bl + 6).toFixed(1)}%)`;
+    const bg4 = (off) => `hsl(${((bh + off + 18) % 360).toFixed(1)}, 78%, ${(bd + 3).toFixed(1)}%)`;
+    const bg5 = (off) => `hsl(${((bh + off) % 360).toFixed(1)}, 96%, ${b5l.toFixed(1)}%)`;
+    root.setProperty('--b3', bg3(0));
+    root.setProperty('--b4', bg4(0));
+    root.setProperty('--b5', bg5(0));
+    root.setProperty('--bg2-3', bg3(bgSpread));
+    root.setProperty('--bg2-4', bg4(bgSpread));
+    root.setProperty('--bg2-5', bg5(bgSpread));
+    root.setProperty('--bg3-3', bg3(bgSpread * 2));
+    root.setProperty('--bg3-4', bg4(bgSpread * 2));
+    root.setProperty('--bg3-5', bg5(bgSpread * 2));
+    root.setProperty('--bg4-3', bg3(bgSpread * 3));
+    root.setProperty('--bg4-4', bg4(bgSpread * 3));
+    root.setProperty('--bg4-5', bg5(bgSpread * 3));
+  }
 }
 
 function applySkin() {
@@ -658,14 +749,17 @@ function applySkin() {
   const bg = (BG_SKINS[s.bgSkin] || BG_SKINS.cyber).colors;
   const root = document.documentElement.style;
   document.body.classList.toggle('rgb-multi', isRgbSkin());
+  document.body.classList.toggle('rgb-bg-multi', isRgbBg());
   if (!isRgbSkin()) {
     root.setProperty('--b1', accent[0]);
     root.setProperty('--b2', accent[1]);
   }
-  root.setProperty('--b3', bg[0]);
-  root.setProperty('--b4', bg[1]);
-  root.setProperty('--b5', bg[2]);
-  if (isRgbSkin()) updateRgb();
+  if (!isRgbBg()) {
+    root.setProperty('--b3', bg[0]);
+    root.setProperty('--b4', bg[1]);
+    root.setProperty('--b5', bg[2]);
+  }
+  if (isAnyRgb()) updateRgb();
 }
 
 function setMiniMode(mini) {
@@ -899,7 +993,7 @@ function tick() {
     }
   }
 
-  if (isRgbSkin()) updateRgb();
+  if (isAnyRgb()) updateRgb();
   if (isMini) {
     drawMiniSpectrum();
   } else {
@@ -932,6 +1026,41 @@ function wire() {
   bindToggle('bMute', 'bMute');
   bindToggle('limiterA', 'aLimit');
   bindToggle('limiterB', 'bLimit');
+
+  // Monitoring Synchro Delay (OUT A1 / OUT A2)
+  function bindDelayBox(id, key) {
+    const el = $(`#${id}`);
+    const fmt = (v) => `${Number(v || 0).toFixed(2)} ms`;
+    const setMs = (v) => update({ [key]: clamp(Math.round(v * 100) / 100, 0, 500) });
+    const commit = () => {
+      const n = parseFloat(el.value.replace(/[^0-9.\-]/g, ''));
+      setMs(Number.isFinite(n) ? n : 0);
+      el.value = fmt(s[key]);
+    };
+    el.addEventListener('focus', () => {
+      el.value = String(Number(s[key] || 0).toFixed(2));
+      el.select();
+    });
+    el.addEventListener('blur', commit);
+    el.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter') { commit(); el.blur(); }
+      else if (e.key === 'ArrowUp') { e.preventDefault(); setMs((s[key] || 0) + (e.shiftKey ? 10 : 1)); el.value = String(Number(s[key]).toFixed(2)); }
+      else if (e.key === 'ArrowDown') { e.preventDefault(); setMs((s[key] || 0) - (e.shiftKey ? 10 : 1)); el.value = String(Number(s[key]).toFixed(2)); }
+    });
+    el.addEventListener('wheel', (e) => {
+      e.preventDefault();
+      const step = e.shiftKey ? 10 : 1;
+      setMs((s[key] || 0) + (e.deltaY < 0 ? step : -step));
+    }, { passive: false });
+    el.addEventListener('dblclick', () => { setMs(0); el.blur(); });
+    $(`#${id}Up`).addEventListener('click', (e) => setMs((s[key] || 0) + (e.shiftKey ? 10 : 1)));
+    $(`#${id}Down`).addEventListener('click', (e) => setMs((s[key] || 0) - (e.shiftKey ? 10 : 1)));
+    updaters.push(() => {
+      if (document.activeElement !== el) el.value = fmt(s[key]);
+    });
+  }
+  bindDelayBox('aDelay', 'aDelay');
+  bindDelayBox('bDelay', 'bDelay');
   bindToggle('btnSpeech', 'speech');
   bindToggle('btnStripEq', 'eqOn');
   bindToggle('btnEq', 'eqOn', () => $('#eqModal').classList.remove('hidden'));
@@ -1006,16 +1135,26 @@ function wire() {
   const openPresetsMenu = (e) =>
     showMenu(e.currentTarget, [{ header: 'Presets' }, ...PRESETS.map((p) => ({ label: p.name, checked: s.presetName === p.name, action: () => applyPreset(p) }))]);
   const openSkinsMenu = (e) =>
-    showMenu(e.currentTarget, [
-      { header: 'สีปุ่ม / แถบสไลด์' },
-      ...Object.entries(SKINS).map(([id, sk]) => ({ label: sk.title, checked: s.skin === id, action: () => update({ skin: id }) })),
-      { separator: true },
-      { header: 'ไฟ RGB (กะพริบ / ไล่สี)' },
-      ...Object.entries(RGB_MODES).map(([id, m]) => ({ label: m.title, checked: s.skin === id, action: () => update({ skin: id }) })),
-      { separator: true },
-      { header: 'สีพื้นหลัง / เส้นขอบ' },
-      ...Object.entries(BG_SKINS).map(([id, bg]) => ({ label: bg.title, checked: (s.bgSkin || 'cyber') === id, action: () => update({ bgSkin: id }) })),
-    ]);
+    showMenu(e.currentTarget, null, {
+      columns: [
+        {
+          header: 'สีปุ่ม / แถบสไลด์',
+          items: Object.entries(SKINS).map(([id, sk]) => ({ label: sk.title, checked: s.skin === id, action: () => update({ skin: id }) })),
+        },
+        {
+          header: 'ไฟ RGB ปุ่ม / เส้น',
+          items: Object.entries(RGB_MODES).map(([id, m]) => ({ label: m.title, checked: s.skin === id, action: () => update({ skin: id }) })),
+        },
+        {
+          header: 'สีพื้นหลัง / เส้นขอบ',
+          items: Object.entries(BG_SKINS).map(([id, bg]) => ({ label: bg.title, checked: (s.bgSkin || 'cyber') === id, action: () => update({ bgSkin: id }) })),
+        },
+        {
+          header: 'ไฟ RGB พื้นหลัง',
+          items: Object.entries(BG_RGB_MODES).map(([id, m]) => ({ label: m.title, checked: s.bgSkin === id, action: () => update({ bgSkin: id }) })),
+        },
+      ],
+    });
 
   $('#btnMenu').addEventListener('click', openMainMenu);
   $('#btnDfxMenu').addEventListener('click', openMainMenu);

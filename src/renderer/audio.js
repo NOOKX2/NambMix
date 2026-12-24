@@ -70,6 +70,7 @@ export class AudioEngine {
     this.stream = null;
     this.fileEl = null;
     this.fileSource = null;
+    this.busAEl = null;
     this.busBEl = null;
     this.inputMode = 'none';
   }
@@ -258,12 +259,21 @@ export class AudioEngine {
 
     n.busA = makeBus();
     n.busB = makeBus();
-    n.busA.send.connect(ctx.destination);
-    n.streamDest = ctx.createMediaStreamDestination();
-    n.busB.send.connect(n.streamDest);
+    // Route both A1 and A2 through identical MediaStreamDestination + Audio element paths
+    // so they share the same Chromium output buffer latency and start in sync.
+    n.delayA = ctx.createDelay(1.0);
+    n.delayB = ctx.createDelay(1.0);
+    n.streamDestA = ctx.createMediaStreamDestination();
+    n.streamDestB = ctx.createMediaStreamDestination();
+    n.busA.send.connect(n.delayA);
+    n.delayA.connect(n.streamDestA);
+    n.busB.send.connect(n.delayB);
+    n.delayB.connect(n.streamDestB);
 
+    this.busAEl = new Audio();
+    this.busAEl.srcObject = n.streamDestA.stream;
     this.busBEl = new Audio();
-    this.busBEl.srcObject = n.streamDest.stream;
+    this.busBEl.srcObject = n.streamDestB.stream;
 
     this.n = n;
     this.meterBuf = new Float32Array(1024);
@@ -353,9 +363,11 @@ export class AudioEngine {
 
   async setOutputA(deviceId) {
     await this.init();
-    if (typeof this.ctx.setSinkId === 'function') {
-      await this.ctx.setSinkId(deviceId || '');
+    const el = this.busAEl;
+    if (typeof el.setSinkId === 'function') {
+      await el.setSinkId(deviceId || '');
     }
+    await el.play();
   }
 
   async setOutputB(deviceId) {
@@ -438,6 +450,12 @@ export class AudioEngine {
     };
     bus(n.busA, s.aGain, s.aMute, s.aMono, s.sendA, s.aLimit);
     bus(n.busB, s.bGain, s.bMute, s.bMono, s.sendB, s.bLimit);
+
+    // Independent synchro delay per output (0..500 ms)
+    const dA = Math.max(0, Math.min(0.5, (s.aDelay || 0) / 1000));
+    const dB = Math.max(0, Math.min(0.5, (s.bDelay || 0) / 1000));
+    set(n.delayA.delayTime, dA, 0.015);
+    set(n.delayB.delayTime, dB, 0.015);
   }
 
   // ---------- Metering ----------
