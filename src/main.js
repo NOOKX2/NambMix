@@ -1,10 +1,16 @@
-const { app, BrowserWindow, ipcMain, shell, systemPreferences, session, Menu } = require('electron');
+const { app, BrowserWindow, ipcMain, shell, systemPreferences, session, Menu, screen } = require('electron');
 const { spawn, execFile, execFileSync } = require('child_process');
 const fs = require('fs');
 const path = require('path');
 
 // Audio must start without a click, and keep running while the window is hidden.
 app.commandLine.appendSwitch('autoplay-policy', 'no-user-gesture-required');
+// Low-RAM tuning for 4 GB Windows machines (keeps visuals identical).
+app.commandLine.appendSwitch('js-flags', '--max-old-space-size=96 --optimize-for-size');
+app.commandLine.appendSwitch('disable-http-cache');
+app.commandLine.appendSwitch('disable-gpu-shader-disk-cache');
+app.commandLine.appendSwitch('disable-background-networking');
+app.commandLine.appendSwitch('disable-features', 'AutofillServerCommunication,Translate,OptimizationHints,MediaRouter');
 
 const MEDIA_PERMISSIONS = new Set(['media', 'audioCapture', 'speaker-selection']);
 let win;
@@ -27,8 +33,14 @@ function createWindow() {
       contextIsolation: true,
       nodeIntegration: false,
       backgroundThrottling: false,
+      spellcheck: false,
+      v8CacheOptions: 'none',
     },
   });
+  win.on('minimize', () => win?.webContents.send('win:visibility', false));
+  win.on('hide', () => win?.webContents.send('win:visibility', false));
+  win.on('restore', () => win?.webContents.send('win:visibility', true));
+  win.on('show', () => win?.webContents.send('win:visibility', true));
   win.loadFile(path.join(__dirname, 'renderer', 'index.html'));
 }
 
@@ -299,14 +311,103 @@ app.on('before-quit', () => {
   if (routing.active) restoreDefaultSync();
 });
 
+let helpWin = null;
+function openHelpWindow() {
+  if (helpWin && !helpWin.isDestroyed()) {
+    helpWin.show();
+    helpWin.focus();
+    return;
+  }
+  const opts = {
+    width: 680,
+    height: 760,
+    minWidth: 460,
+    minHeight: 420,
+    title: 'NambMix — คู่มือการใช้งาน',
+    backgroundColor: '#0b1628',
+    autoHideMenuBar: true,
+    webPreferences: {
+      contextIsolation: true,
+      nodeIntegration: false,
+      spellcheck: false,
+    },
+  };
+  if (win && !win.isDestroyed()) {
+    const [wx, wy] = win.getPosition();
+    const [ww] = win.getSize();
+    opts.x = wx + ww + 12;
+    opts.y = wy;
+  }
+  helpWin = new BrowserWindow(opts);
+  helpWin.setMenuBarVisibility(false);
+  helpWin.loadFile(path.join(__dirname, 'renderer', 'help.html'));
+  helpWin.on('closed', () => { helpWin = null; });
+}
+
 ipcMain.on('win:minimize', () => win?.minimize());
-ipcMain.on('win:close', () => win?.close());
+ipcMain.on('win:close', () => {
+  if (helpWin && !helpWin.isDestroyed()) helpWin.close();
+  win?.close();
+});
+ipcMain.on('win:open-help', openHelpWindow);
+const MINI_SIZE = { width: 206, height: 114 };
+const MENU_GAP = 8;
+let miniMode = false;
+let miniAnchor = null;
+
+function restoreMiniBounds() {
+  if (!win || win.isDestroyed() || !miniAnchor) return;
+  win.setResizable(true);
+  win.setPosition(miniAnchor.x, miniAnchor.y);
+  win.setContentSize(MINI_SIZE.width, MINI_SIZE.height);
+  win.setResizable(false);
+}
+
 ipcMain.on('win:set-mode', (_e, mode) => {
   if (!win) return;
-  const [w, h] = mode === 'mini' ? [206, 114] : [880, 650];
+  miniMode = mode === 'mini';
+  const [w, h] = miniMode ? [MINI_SIZE.width, MINI_SIZE.height] : [880, 650];
   win.setResizable(true);
   win.setContentSize(w, h);
   win.setResizable(false);
+  if (miniMode) {
+    const [x, y] = win.getPosition();
+    miniAnchor = { x, y };
+  } else {
+    miniAnchor = null;
+  }
+});
+
+ipcMain.handle('win:mini-menu', (_e, open, size) => {
+  if (!win || win.isDestroyed() || !miniMode) return null;
+  if (!open) {
+    restoreMiniBounds();
+    return null;
+  }
+  const current = win.getContentBounds();
+  if (current.width <= MINI_SIZE.width + 2) miniAnchor = { x: current.x, y: current.y };
+  if (!miniAnchor) miniAnchor = { x: current.x, y: current.y };
+
+  const menuW = Math.max(220, Math.min(340, Math.round(size?.width || 240)));
+  const menuH = Math.max(MINI_SIZE.height, Math.min(400, Math.round(size?.height || MINI_SIZE.height)));
+  const area = screen.getDisplayMatching({
+    x: miniAnchor.x, y: miniAnchor.y, width: MINI_SIZE.width, height: MINI_SIZE.height,
+  }).workArea;
+  const width = MINI_SIZE.width + MENU_GAP + menuW;
+  const height = Math.max(MINI_SIZE.height, menuH + 8);
+  const spaceRight = area.x + area.width - (miniAnchor.x + MINI_SIZE.width);
+  const side = spaceRight >= menuW + MENU_GAP + 4 ? 'right' : 'left';
+  let x = side === 'right' ? miniAnchor.x : miniAnchor.x - (menuW + MENU_GAP);
+  let y = miniAnchor.y;
+  if (x < area.x) x = area.x;
+  if (x + width > area.x + area.width) x = area.x + area.width - width;
+  if (y + height > area.y + area.height) y = Math.max(area.y, area.y + area.height - height);
+
+  win.setResizable(true);
+  win.setPosition(Math.round(x), Math.round(y));
+  win.setContentSize(width, height);
+  win.setResizable(false);
+  return { side, width, height };
 });
 ipcMain.handle('open-external', (_e, url) => {
   if (typeof url === 'string' && url.startsWith('https://')) return shell.openExternal(url);

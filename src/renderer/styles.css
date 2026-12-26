@@ -344,7 +344,8 @@ button { font-family: inherit; cursor: pointer; border: none; background: none; 
 .eq-ctl:active .eq-reset-dot { transform: scale(.94); }
 .help-box { width: 620px; max-height: 560px; display: flex; flex-direction: column; }
 .help-body { padding: 14px 18px 18px; overflow-y: auto; font-size: 13px; line-height: 1.6; }
-.help-body h3 { font-size: 14px; color: var(--b1); margin: 10px 0 4px; }
+.help-body h3 { font-size: 14px; color: #38bdf8; margin: 12px 0 4px; }
+.help-body li > b { color: #56ccf2; }
 .help-body ol, .help-body ul { padding-left: 20px; }
 .help-body code { background: #071324; padding: 1px 5px; border-radius: 3px; font-size: 12px; border: 1px solid var(--border); }
 .help-body a { color: var(--b1); cursor: pointer; text-decoration: underline; }
@@ -353,6 +354,8 @@ button { font-family: inherit; cursor: pointer; border: none; background: none; 
 /* ---------- Mini mode (sleek dark cyber bezel) ---------- */
 #miniApp { width: 206px; height: 114px; display: flex; align-items: center; justify-content: center;
   padding: 5px 5px 8px; -webkit-app-region: drag; }
+body.mini-menu-open #miniApp { position: absolute; top: 0; left: 0; }
+body.mini-menu-open.mini-menu-left #miniApp { left: auto; right: 0; }
 #miniApp button { -webkit-app-region: no-drag; }
 
 .mini-dfx { position: relative; width: 194px; border-radius: 10px 10px 26px 26px;
@@ -443,6 +446,11 @@ body.rgb-bg-multi .hwbar {
 body.rgb-bg-multi .mini-dfx {
   background: linear-gradient(120deg, var(--b3) 0%, var(--bg2-3) 35%, var(--bg3-3) 70%, var(--bg4-3) 100%);
   border-color: var(--bg2-5);
+}
+body.rgb-multi .mini-screen,
+body.rgb-bg-multi .mini-screen {
+  border-color: color-mix(in srgb, var(--b1) 70%, transparent);
+  box-shadow: inset 0 0 8px #000, 0 0 8px color-mix(in srgb, var(--b1) 28%, transparent);
 }
 body.rgb-multi .card.right .out-col:last-child { --b1: var(--rgb4); --b2: var(--rgb4b); }
 body.rgb-multi .fader .fill,

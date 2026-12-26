@@ -192,11 +192,22 @@ function renderMenuItems(parent, items) {
   }
 }
 
-function showMenu(anchor, items, opts = {}) {
+let menuResizeLock = false;
+let menuSeq = 0;
+let miniMenuChain = Promise.resolve();
+
+function miniMenuCall(open, size) {
+  const run = miniMenuChain.then(() => bridge.miniMenu(open, size));
+  miniMenuChain = run.catch(() => {});
+  return run;
+}
+
+async function showMenu(anchor, items, opts = {}) {
   if (!popup.classList.contains('hidden') && popupAnchor === anchor) {
     hideMenu();
     return;
   }
+  const seq = ++menuSeq;
   popupAnchor = anchor;
   popup.innerHTML = '';
   const isCols = Array.isArray(opts.columns);
@@ -213,6 +224,30 @@ function showMenu(anchor, items, opts = {}) {
   }
   popupBackdrop.classList.remove('hidden');
   popup.classList.remove('hidden');
+
+  if (isMini) {
+    popup.style.visibility = 'hidden';
+    popup.style.maxWidth = '320px';
+    popup.style.minWidth = '220px';
+    popup.style.maxHeight = '360px';
+    const pw = Math.ceil(popup.offsetWidth);
+    const ph = Math.ceil(popup.scrollHeight);
+    popup.style.maxWidth = '';
+    popup.style.minWidth = '';
+    popup.style.maxHeight = '';
+    menuResizeLock = true;
+    const layout = await miniMenuCall(true, { width: pw, height: ph });
+    menuResizeLock = false;
+    if (seq !== menuSeq || !layout || popup.classList.contains('hidden')) return;
+    popup.style.visibility = '';
+    document.body.classList.add('mini-menu-open');
+    document.body.classList.toggle('mini-menu-left', layout.side === 'left');
+    popup.style.left = layout.side === 'right' ? '214px' : '6px';
+    popup.style.top = '6px';
+    popup.style.maxHeight = `${Math.max(80, window.innerHeight - 12)}px`;
+    return;
+  }
+
   const r = anchor.getBoundingClientRect();
   const pw = popup.offsetWidth;
   const ph = popup.offsetHeight;
@@ -224,15 +259,23 @@ function showMenu(anchor, items, opts = {}) {
   popup.style.top = `${y}px`;
 }
 function hideMenu() {
+  menuSeq += 1;
+  const wasMiniMenu = isMini && (document.body.classList.contains('mini-menu-open') || popup.style.visibility === 'hidden');
   popup.classList.add('hidden');
   popupBackdrop.classList.add('hidden');
+  popup.style.maxHeight = '';
+  popup.style.visibility = '';
   popupAnchor = null;
+  document.body.classList.remove('mini-menu-open', 'mini-menu-left');
+  if (wasMiniMenu) miniMenuCall(false);
 }
 popupBackdrop.addEventListener('pointerdown', (e) => {
   e.preventDefault();
   hideMenu();
 });
-window.addEventListener('blur', hideMenu);
+window.addEventListener('blur', () => {
+  if (!menuResizeLock) hideMenu();
+});
 
 // ---------------- Devices ----------------
 
@@ -633,6 +676,7 @@ function applyPreset(p) {
 const isRgbSkin = () => Boolean(RGB_MODES[s.skin]);
 const isRgbBg = () => Boolean(BG_RGB_MODES[s.bgSkin]);
 const isAnyRgb = () => isRgbSkin() || isRgbBg();
+const rgbView = { on: false, hue: 195, light: 62 };
 
 function updateRgb(now = performance.now()) {
   const root = document.documentElement.style;
@@ -689,6 +733,7 @@ function updateRgb(now = performance.now()) {
     root.setProperty('--rgb3b', c(spread * 2 + 32, l2));
     root.setProperty('--rgb4', c(spread * 3, l1));
     root.setProperty('--rgb4b', c(spread * 3 + 32, l2));
+    rgbView.hue = h;
   }
 
   if (isRgbBg()) {
@@ -741,7 +786,11 @@ function updateRgb(now = performance.now()) {
     root.setProperty('--bg4-3', bg3(bgSpread * 3));
     root.setProperty('--bg4-4', bg4(bgSpread * 3));
     root.setProperty('--bg4-5', bg5(bgSpread * 3));
+    if (!isRgbSkin()) rgbView.hue = bh;
   }
+
+  rgbView.on = isAnyRgb();
+  rgbView.light = 62;
 }
 
 function applySkin() {
@@ -760,6 +809,7 @@ function applySkin() {
     root.setProperty('--b5', bg[2]);
   }
   if (isAnyRgb()) updateRgb();
+  else rgbView.on = false;
 }
 
 function setMiniMode(mini) {
@@ -789,40 +839,7 @@ function mainMenu() {
 // ---------------- Help ----------------
 
 function openHelp() {
-  if (isMini) setMiniMode(false);
-  const body = $('#helpBody');
-  const win = `
-    <h3>Windows</h3>
-    <ol>
-      <li>ตัวติดตั้ง NambMix จะติดตั้ง VB-CABLE ให้ (กด Yes และ Install เมื่อ Windows ถาม) แล้วรีสตาร์ทเครื่อง 1 ครั้ง ถ้าไม่สำเร็จ ดาวน์โหลด <a data-url="https://vb-audio.com/Cable/">VB-CABLE</a> มาติดตั้งเอง (Run as administrator)</li>
-      <li>เปิด NambMix ระบบจะสลับลำโพงเริ่มต้นไป <code>CABLE Input</code> ให้เอง และรับเสียงจาก <code>CABLE Output</code></li>
-      <li>เสียงที่ปรับแล้วจะออกลำโพงหรือหูฟังจริงที่ตั้งไว้ใน <b>A1</b> (ถ้าไม่ตรง กด A1 เลือกเอง)</li>
-      <li>ปิด NambMix ลำโพงเริ่มต้นจะกลับเป็นเหมือนเดิมให้อัตโนมัติ</li>
-    </ol>`;
-  const mac = `
-    <h3>macOS</h3>
-    <ol>
-      <li>ติดตั้ง <a data-url="https://existential.audio/blackhole/">BlackHole 2ch</a> (ฟรี) หรือใช้ Homebrew: <code>brew install blackhole-2ch</code></li>
-      <li>System Settings → Sound → Output เลือก <code>BlackHole 2ch</code></li>
-      <li>ในโปรแกรมนี้ กด <b>INPUT</b> เลือก <code>BlackHole 2ch</code> (ครั้งแรกให้อนุญาตไมโครโฟน)</li>
-      <li>กด <b>A1</b> เลือกลำโพงหรือหูฟังจริง (เช่น MacBook Speakers)</li>
-    </ol>`;
-  body.innerHTML = `
-    <p>NambMix ทำงานแบบเดียวกับ Voicemeeter คือรับเสียงทั้งเครื่องจาก <b>virtual cable</b> มาปรับเสียง แล้วส่งออกลำโพงจริง</p>
-    ${IS_MAC ? mac + win : win + mac}
-    <h3>ส่วนต่าง ๆ ของโปรแกรม</h3>
-    <ul>
-      <li><b>EQUALIZER Bass / Med / High</b> ลากขึ้นลงหรือหมุนล้อเมาส์ ดับเบิลคลิกเพื่อรีเซ็ต</li>
-      <li><b>Fader Gain</b> ฝั่งซ้ายคือระดับเสียงขาเข้า ฝั่งขวาคือระดับเสียงของ A1 / A2</li>
-      <li><b>▸A ▸B</b> เลือกว่าจะส่งเสียงไป A1, A2 หรือทั้งสอง · <b>M.C</b> = mono · <b>S</b> = สลับซ้าย/ขวา · <b>M</b> = ปิดเสียง</li>
-      <li><b>MIX down</b> = รวมเป็นโมโน · <b>Comp</b> = Limiter กันเสียงแตก</li>
-      <li><b>Fidelity</b> เพิ่มความใส · <b>Ambience</b> เพิ่มมิติห้อง · <b>3D Surround</b> ขยายเวทีเสียง · <b>Dynamic Boost</b> ทำให้เสียงดังและแน่นขึ้น · <b>HyperBass</b> เพิ่มเบสลึก</li>
-      <li><b>POWER</b> เปิด/ปิดเอฟเฟกต์ทั้งหมด (เสียงยังผ่านอยู่)</li>
-    </ul>
-    <div class="warn">อย่าเลือก A1 เป็นอุปกรณ์เดียวกับ INPUT (เช่น BlackHole หรือ CABLE ทั้งสองฝั่ง) เพราะเสียงจะวนซ้ำ<br>
-    ถ้าปิดโปรแกรม ให้เปลี่ยน output ของเครื่องกลับเป็นลำโพงจริง ไม่อย่างนั้นจะไม่มีเสียง</div>`;
-  body.querySelectorAll('a[data-url]').forEach((a) => a.addEventListener('click', () => bridge.openExternal(a.dataset.url)));
-  $('#helpModal').classList.remove('hidden');
+  bridge.openHelp();
 }
 
 // ---------------- Meters & spectrum ----------------
@@ -895,13 +912,17 @@ function drawMiniSpectrum() {
   const bw = W / BAND_COUNT;
   const segs = 10;
   const sh = (H - 4) / segs;
+  const rgb = rgbView.on;
   for (let i = 0; i < BAND_COUNT; i++) {
     const x = i * bw + 2;
     const w = bw - 4;
     const litCount = Math.round(bands[i] * segs);
+    const hue = (rgbView.hue + i * (360 / BAND_COUNT)) % 360;
+    const lit = rgb ? `hsl(${hue.toFixed(1)}, 96%, ${rgbView.light}%)` : '#29c5ff';
+    const dim = rgb ? `hsla(${hue.toFixed(1)}, 90%, 48%, .16)` : 'rgba(41,197,255,.1)';
     for (let k = 0; k < segs; k++) {
       const sy = H - 2 - (k + 1) * sh + 2;
-      g.fillStyle = k < litCount ? '#29c5ff' : 'rgba(41,197,255,.1)';
+      g.fillStyle = k < litCount ? lit : dim;
       g.fillRect(x, sy, w, sh - 3);
     }
   }
@@ -974,26 +995,53 @@ function drawOutDisplay() {
   });
 }
 
-function tick() {
+const ZERO_SPEC = new Array(BAND_COUNT).fill(0);
+let uiVisible = true;
+let lastFrameTs = 0;
+let lastRgbTs = 0;
+const FRAME_MS = 33; // ~30 FPS UI redraw (smooth visuals, half the CPU/GPU load)
+const RGB_MS = 66;   // ~15 FPS CSS variable update for RGB themes
+
+if (bridge.onVisibility) {
+  bridge.onVisibility((v) => { uiVisible = !!v; });
+}
+document.addEventListener('visibilitychange', () => {
+  if (!document.hidden) uiVisible = true;
+});
+
+function tick(now = performance.now()) {
+  if (!uiVisible || document.hidden) {
+    setTimeout(() => requestAnimationFrame(tick), 250);
+    return;
+  }
+  if (now - lastFrameTs < FRAME_MS) {
+    requestAnimationFrame(tick);
+    return;
+  }
+  lastFrameTs = now;
+
   const lv = engine.levels();
-  const decay = 0.85;
+  const decay = 0.78;
   for (const k of Object.keys(meter)) meter[k] = Math.max(toLevel(lv[k]), meter[k] * decay);
 
-  const spec = engine.inputMode === 'none' ? new Array(BAND_COUNT).fill(0) : engine.spectrum(BAND_COUNT);
+  const spec = engine.inputMode === 'none' ? ZERO_SPEC : engine.spectrum(BAND_COUNT);
   for (let i = 0; i < BAND_COUNT; i++) {
     const v = spec[i];
-    bands[i] = v > bands[i] ? bands[i] + (v - bands[i]) * 0.6 : bands[i] * 0.85 + v * 0.15;
+    bands[i] = v > bands[i] ? bands[i] + (v - bands[i]) * 0.65 : bands[i] * 0.8 + v * 0.2;
     if (bands[i] >= peaks[i]) {
       peaks[i] = bands[i];
-      peakHold[i] = 20;
+      peakHold[i] = 10;
     } else if (peakHold[i] > 0) {
       peakHold[i]--;
     } else {
-      peaks[i] = Math.max(bands[i], peaks[i] - 0.015);
+      peaks[i] = Math.max(bands[i], peaks[i] - 0.03);
     }
   }
 
-  if (isAnyRgb()) updateRgb();
+  if (isAnyRgb() && now - lastRgbTs >= RGB_MS) {
+    lastRgbTs = now;
+    updateRgb();
+  }
   if (isMini) {
     drawMiniSpectrum();
   } else {
